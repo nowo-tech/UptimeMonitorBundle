@@ -103,13 +103,17 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- `MonitorBackupService` types its optional event dispatcher with `Symfony\Contracts\EventDispatcher\EventDispatcherInterface`
+  (was the component interface): Symfony 8.2 deprecates autowiring the component interface, so every container build
+  of a host on 8.2 logged a deprecation. Works on Symfony 7.4, 8.1 and 8.2. A dispatcher that cannot list its listeners
+  now gets the quota check of every imported row. A new unit test fails if `src/` imports or wires the component alias.
+
 ### Changed
 
 - PHP 8.6: `composer.json` allows PHP below 8.7 (was below 8.6). CI adds a forward-compatibility workflow with a
   PHP 8.6 cell and a Symfony 8.2 cell (both stable, no allowed failures).
-- `MonitorBackupService` types its optional event dispatcher with `Symfony\Contracts\EventDispatcher\EventDispatcherInterface`
-  (was the component interface): Symfony 8.2 deprecates autowiring the component interface. A dispatcher that cannot
-  list its listeners now gets the quota check of every imported row.
 
 ## [1.40.1] - 2026-11-26
 
