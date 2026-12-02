@@ -34,11 +34,15 @@ use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorage;
 use Symfony\Component\Security\Core\Authentication\Token\UsernamePasswordToken;
 use Symfony\Component\Security\Core\User\InMemoryUser;
 
+use function array_filter;
 use function array_map;
+use function array_slice;
+use function array_values;
 use function count;
 use function in_array;
 use function mb_strlen;
 use function str_repeat;
+use function usort;
 
 /**
  * The servers overview without a database: scope (deny by default), access, status, levels, filters and order.
@@ -134,8 +138,75 @@ final class ServersOverviewTest extends TestCase
     {
         $repository = $this->createStub(MonitorRepository::class);
         $repository->method('findPushByTenantSlugs')->willReturn($this->monitors);
+        $repository->method('findPushPageByTenantSlugs')->willReturnCallback(fn (array $slugs, int $afterId, int $limit): array => self::page($this->monitors, $afterId, $limit));
 
         return $repository;
+    }
+
+    /**
+     * What the keyset read answers over these monitors: ids above the cursor, in id order, at most the limit.
+     *
+     * @param list<Monitor> $monitors
+     *
+     * @return list<Monitor>
+     */
+    private static function page(array $monitors, int $afterId, int $limit): array
+    {
+        $page = array_values(array_filter($monitors, static fn (Monitor $monitor): bool => $monitor->getId() > $afterId));
+        usort($page, static fn (Monitor $a, Monitor $b): int => $a->getId() <=> $b->getId());
+
+        return array_slice($page, 0, $limit);
+    }
+
+    /**
+     * Push monitors of the main tenant with consecutive ids.
+     *
+     * @return list<Monitor>
+     */
+    private function many(int $firstId, int $count): array
+    {
+        $many = [];
+        for ($i = 0; $i < $count; ++$i) {
+            $monitor = new Monitor($this->main, 'srv-' . ($firstId + $i), MonitorType::Push, 'push');
+            (new ReflectionProperty($monitor, 'id'))->setValue($monitor, $firstId + $i);
+            $many[] = $monitor;
+        }
+
+        return $many;
+    }
+
+    /**
+     * A repository whose keyset read pages over these monitors, expected to be asked exactly `$pages` times; the
+     * tenant-wide read is never asked.
+     *
+     * @param list<Monitor> $monitors
+     */
+    private function keysetRepository(array $monitors, int $pages): MonitorRepository
+    {
+        $repository = $this->createMock(MonitorRepository::class);
+        $repository->expects(self::never())->method('findPushByTenantSlugs');
+        $repository->expects(self::exactly($pages))->method('findPushPageByTenantSlugs')
+            ->willReturnCallback(static function (array $slugs, int $afterId, int $limit) use ($monitors): array {
+                self::assertSame(['main', 'acme'], $slugs);
+                self::assertSame(ServersOverview::MAX_SERVERS + 1, $limit);
+
+                return self::page($monitors, $afterId, $limit);
+            });
+
+        return $repository;
+    }
+
+    /**
+     * A monitor-aware checker that shows only these monitor ids.
+     *
+     * @param list<int> $visible
+     */
+    private function showing(array $visible): IdAndMonitorAwareChecker
+    {
+        $checker = $this->createStub(IdAndMonitorAwareChecker::class);
+        $checker->method('canViewMonitorId')->willReturnCallback(static fn (object $user, string $slug, int $id): bool => in_array($id, $visible, true));
+
+        return $checker;
     }
 
     private function checkRepository(): CheckResultRepository
@@ -382,6 +453,7 @@ final class ServersOverviewTest extends TestCase
         }
         $monitors = $this->createMock(MonitorRepository::class);
         $monitors->expects(self::once())->method('findPushByTenantSlugs')->with(['main', 'acme'], ServersOverview::MAX_SERVERS + 1)->willReturn($many);
+        $monitors->expects(self::never())->method('findPushPageByTenantSlugs');
 
         $result = $this->overview(monitors: $monitors)->overview(new ServersCriteria());
         self::assertTrue($result->truncated);
@@ -394,28 +466,82 @@ final class ServersOverviewTest extends TestCase
 
     public function testTheCapIsNotReportedWhenNothingReadIsVisible(): void
     {
-        $many = [];
-        for ($i = 1; $i <= ServersOverview::MAX_SERVERS + 1; ++$i) {
-            $monitor = new Monitor($this->main, 'srv-' . $i, MonitorType::Push, 'push');
-            (new ReflectionProperty($monitor, 'id'))->setValue($monitor, 1000 + $i);
-            $many[] = $monitor;
-        }
-        $monitors = $this->createStub(MonitorRepository::class);
-        $monitors->method('findPushByTenantSlugs')->willReturn($many);
+        $many = $this->many(1001, ServersOverview::MAX_SERVERS + 1);
 
-        // A monitor-aware checker that hides every monitor read: no notice (it would tell that hidden monitors exist).
-        $none = $this->createStub(IdAndMonitorAwareChecker::class);
-        $none->method('canViewMonitorId')->willReturn(false);
-        $result = $this->overview(checker: $none, monitors: $monitors)->overview(new ServersCriteria());
+        // A monitor-aware checker that hides every monitor of the scope: no notice (it would tell that hidden monitors
+        // exist); the full page is followed by an empty one, the scope ends.
+        $result = $this->overview(checker: $this->showing([]), monitors: $this->keysetRepository($many, 2))->overview(new ServersCriteria());
         self::assertSame([], $result->rows);
         self::assertFalse($result->truncated);
 
-        // One visible monitor among the 501 read: the cut is real for the viewer, the notice shows.
-        $one = $this->createStub(IdAndMonitorAwareChecker::class);
-        $one->method('canViewMonitorId')->willReturnCallback(static fn (object $user, string $slug, int $id): bool => $id === 1001);
-        $result = $this->overview(checker: $one, monitors: $monitors)->overview(new ServersCriteria());
+        // One visible monitor among the 501 of the scope: the whole scope was read, nothing is cut.
+        $result = $this->overview(checker: $this->showing([1001]), monitors: $this->keysetRepository($many, 2))->overview(new ServersCriteria());
         self::assertCount(1, $result->rows);
+        self::assertFalse($result->truncated);
+    }
+
+    public function testHiddenMonitorsAtLowIdsNeverHideVisibleOnesAtHigherIds(): void
+    {
+        // ZHL-L1: 1200 monitors in scope, the first 1197 hidden from the viewer, the last three visible (shared).
+        $many    = $this->many(1, 1200);
+        $checker = $this->showing([1198, 1199, 1200]);
+
+        $result = $this->overview(checker: $checker, monitors: $this->keysetRepository($many, 3))->overview(new ServersCriteria());
+        self::assertSame([1198, 1199, 1200], array_map(static fn (ServerRow $row): int => $row->id, $result->rows));
+        self::assertFalse($result->truncated, 'the scope ended (a short third page): nothing is cut');
+    }
+
+    public function testMoreVisibleMonitorsThanTheCapAreCutAsSoonAsTheyAreFound(): void
+    {
+        // Every monitor visible: the first page holds one more than the cap, the read stops there.
+        $many   = $this->many(1, 3 * (ServersOverview::MAX_SERVERS + 1));
+        $result = $this->overview(checker: $this->showing(array_map(static fn (Monitor $m): int => (int) $m->getId(), $many)), monitors: $this->keysetRepository($many, 1))->overview(new ServersCriteria());
+        self::assertCount(ServersOverview::MAX_SERVERS, $result->rows);
         self::assertTrue($result->truncated);
+        self::assertNotContains(ServersOverview::MAX_SERVERS + 1, array_map(static fn (ServerRow $row): int => $row->id, $result->rows), 'the lowest ids are kept');
+    }
+
+    public function testTheScanCapIsReportedSoTheListIsNeverSilentlyEmpty(): void
+    {
+        // More monitors than the scan cap, every one within it hidden: the read stops after SCAN_PAGES full pages and
+        // the notice shows (the visible monitor past the cap is not reached, the viewer is told the list is cut).
+        $scanned = ServersOverview::SCAN_PAGES * (ServersOverview::MAX_SERVERS + 1);
+        $many    = $this->many(1, $scanned + 10);
+
+        $result = $this->overview(checker: $this->showing([$scanned + 5]), monitors: $this->keysetRepository($many, ServersOverview::SCAN_PAGES))->overview(new ServersCriteria());
+        self::assertSame([], $result->rows);
+        self::assertTrue($result->truncated);
+
+        // A visible monitor inside the cap is listed, and the cut is still reported.
+        $result = $this->overview(checker: $this->showing([$scanned]), monitors: $this->keysetRepository($many, ServersOverview::SCAN_PAGES))->overview(new ServersCriteria());
+        self::assertSame([$scanned], array_map(static fn (ServerRow $row): int => $row->id, $result->rows));
+        self::assertTrue($result->truncated);
+
+        // Exactly the cap and nothing past it read with a full last page: the cut is reported (nothing tells it ended).
+        $result = $this->overview(checker: $this->showing([1]), monitors: $this->keysetRepository($this->many(1, $scanned), ServersOverview::SCAN_PAGES))->overview(new ServersCriteria());
+        self::assertSame([1], array_map(static fn (ServerRow $row): int => $row->id, $result->rows));
+        self::assertTrue($result->truncated);
+    }
+
+    public function testTheKeysetReadDropsALookAlikeTenant(): void
+    {
+        // The keyset page is the database's answer as read: the overview re-checks each slug byte for byte.
+        $lookalike = new Monitor(new Tenant('Main', 'Look-alike'), 'lookalike', MonitorType::Push, 'push');
+        (new ReflectionProperty($lookalike, 'id'))->setValue($lookalike, 7);
+        $result = $this->overview(checker: $this->showing([1, 7]), monitors: $this->keysetRepository([...$this->many(1, 1), $lookalike], 1))->overview(new ServersCriteria());
+        self::assertSame([1], array_map(static fn (ServerRow $row): int => $row->id, $result->rows));
+    }
+
+    public function testAllowUnauthenticatedKeepsTheSingleRead(): void
+    {
+        // `allow_unauthenticated` skips every check, a monitor-aware checker included: the tenant-wide single read.
+        $monitors = $this->createMock(MonitorRepository::class);
+        $monitors->expects(self::once())->method('findPushByTenantSlugs')->with(['main', 'acme'], ServersOverview::MAX_SERVERS + 1)->willReturn($this->monitors);
+        $monitors->expects(self::never())->method('findPushPageByTenantSlugs');
+        $checker = $this->createMock(IdAndMonitorAwareChecker::class);
+        $checker->expects(self::never())->method('canViewMonitorId');
+
+        self::assertCount(11, $this->ids($this->overview(checker: $checker, signedIn: false, allowUnauthenticated: true, monitors: $monitors)));
     }
 
     public function testTenantWideDecisionsAreTakenBeforeTheRead(): void
@@ -425,6 +551,7 @@ final class ServersOverviewTest extends TestCase
         $checker->method('canAccessTenant')->willReturnCallback(static fn (object $user, string $slug): bool => $slug === 'acme');
         $monitors = $this->createMock(MonitorRepository::class);
         $monitors->expects(self::once())->method('findPushByTenantSlugs')->with(['acme'], ServersOverview::MAX_SERVERS + 1)->willReturn([]);
+        $monitors->expects(self::never())->method('findPushPageByTenantSlugs');
         self::assertFalse($this->overview(checker: $checker, monitors: $monitors)->overview(new ServersCriteria())->truncated);
 
         // A dashboard-only checker that refuses, and a tenant-aware one that refuses every tenant: nothing is read.

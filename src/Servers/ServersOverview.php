@@ -61,6 +61,13 @@ final readonly class ServersOverview
     /** Most servers read in one request; the overview is meant for a fleet, not a platform (the rest is not shown). */
     public const MAX_SERVERS = 500;
 
+    /**
+     * Most keyset pages of `MAX_SERVERS + 1` monitors a monitor-aware checker's read goes through (since 1.42): the
+     * bounded scan cap (2505 monitors, 5 queries) past which the overview stops looking for visible servers and says
+     * the list is cut.
+     */
+    public const SCAN_PAGES = 5;
+
     private const RANK = ['critical' => 2, 'warn' => 1, 'ok' => 0];
 
     /**
@@ -96,10 +103,11 @@ final readonly class ServersOverview
     }
 
     /**
-     * The servers the viewer may see, filtered and sorted, and whether the scope held more than
-     * {@see self::MAX_SERVERS} monitors: tenant-wide decisions come first (only allowed tenants are read), the monitors
-     * are read up to one more than the cap, a monitor-aware checker decides on what is read, then the cut; the flag is
-     * only set when at least one read monitor is visible.
+     * The servers the viewer may see, filtered and sorted, and whether the list is cut: tenant-wide decisions come first
+     * (only allowed tenants are read, up to one more than {@see self::MAX_SERVERS}; the flag is only set when at least
+     * one read monitor is visible); a monitor-aware checker decides on keyset pages of the scope until more than
+     * `MAX_SERVERS` are visible, the scope ends or {@see self::SCAN_PAGES} pages are read (the flag is then set, so a
+     * viewer never gets a silent empty list while visible monitors may lie past the scan).
      */
     public function overview(ServersCriteria $criteria): ServersResult
     {
@@ -124,18 +132,13 @@ final readonly class ServersOverview
             return new ServersResult([]);
         }
 
-        $read     = $this->monitors->findPushByTenantSlugs($tenants, self::MAX_SERVERS + 1);
-        $monitors = array_slice(array_values(array_filter(
-            $read,
-            function (Monitor $monitor) use ($tenants, $user, &$decided): bool {
-                return in_array($monitor->getTenant()->getSlug(), $tenants, true) && $this->canSee($monitor, $user, $decided);
-            },
-        )), 0, self::MAX_SERVERS);
+        $checker                = $this->accessChecker;
+        [$monitors, $truncated] = !$this->allowUnauthenticated && $checker instanceof MonitorAwareUptimeMonitorAccessCheckerInterface
+            ? $this->readVisible($tenants, $checker, $user)
+            : $this->readTenantWide($tenants, $user, $decided);
         if ($monitors === []) {
-            // Nothing read is visible: no notice (it would only tell that hidden monitors exist).
-            return new ServersResult([]);
+            return new ServersResult([], $truncated);
         }
-        $truncated = count($read) > self::MAX_SERVERS;
 
         $latest = $this->checks->findLatestSamplesByMonitorIds(array_map(static fn (Monitor $monitor): int => (int) $monitor->getId(), $monitors));
         $now    = $this->clock->now();
@@ -149,6 +152,64 @@ final readonly class ServersOverview
         usort($rows, fn (ServerRow $a, ServerRow $b): int => $this->compare($a, $b, $criteria));
 
         return new ServersResult($rows, $truncated);
+    }
+
+    /**
+     * The tenant-wide read (tenant-aware, dashboard-only checker, or `allow_unauthenticated`): one read of one more than
+     * the cap, the tenants already decided; the cut is reported only when at least one read monitor is visible.
+     *
+     * @param list<string> $tenants The allowed tenant slugs
+     * @param array<string, bool> $decided Tenant decisions already asked in this call
+     *
+     * @return array{list<Monitor>, bool}
+     */
+    private function readTenantWide(array $tenants, object $user, array &$decided): array
+    {
+        $read     = $this->monitors->findPushByTenantSlugs($tenants, self::MAX_SERVERS + 1);
+        $monitors = array_slice(array_values(array_filter(
+            $read,
+            function (Monitor $monitor) use ($tenants, $user, &$decided): bool {
+                return in_array($monitor->getTenant()->getSlug(), $tenants, true) && $this->canSee($monitor, $user, $decided);
+            },
+        )), 0, self::MAX_SERVERS);
+
+        // Nothing read is visible: no notice (it would only tell that hidden monitors exist).
+        return [$monitors, $monitors !== [] && count($read) > self::MAX_SERVERS];
+    }
+
+    /**
+     * The monitor-aware read (ZHL-L1, since 1.42): keyset pages of the scope by id (`id > last id read`, one query each),
+     * each monitor re-checked byte for byte against the tenants and decided by the checker, until more than
+     * {@see self::MAX_SERVERS} are visible (cut), a short page (the scope ends, no cut) or {@see self::SCAN_PAGES} full
+     * pages (the scan cap, cut: visible monitors may lie past it). Hidden monitors therefore never hide visible ones at
+     * higher ids within the cap. Every variable is local to the call (worker mode).
+     *
+     * @param list<string> $tenants The tenant slugs of the viewer
+     *
+     * @return array{list<Monitor>, bool}
+     */
+    private function readVisible(array $tenants, MonitorAwareUptimeMonitorAccessCheckerInterface $checker, object $user): array
+    {
+        $visible = [];
+        $afterId = 0;
+        for ($page = 0; $page < self::SCAN_PAGES; ++$page) {
+            $read = $this->monitors->findPushPageByTenantSlugs($tenants, $afterId, self::MAX_SERVERS + 1);
+            foreach ($read as $monitor) {
+                $afterId = (int) $monitor->getId();
+                if (!in_array($monitor->getTenant()->getSlug(), $tenants, true) || !MonitorViewDecision::canView($checker, $user, $monitor)) {
+                    continue;
+                }
+                $visible[] = $monitor;
+                if (count($visible) > self::MAX_SERVERS) {
+                    return [array_slice($visible, 0, self::MAX_SERVERS), true];
+                }
+            }
+            if (count($read) <= self::MAX_SERVERS) {
+                return [$visible, false];
+            }
+        }
+
+        return [$visible, true];
     }
 
     /**
@@ -184,7 +245,8 @@ final readonly class ServersOverview
     }
 
     /**
-     * The monitor list's decision for one monitor; a tenant-wide decision is asked once per tenant.
+     * The monitor list's tenant-wide decision for one monitor, asked once per tenant (a monitor-aware checker decides in
+     * {@see self::readVisible()}).
      *
      * @param array<string, bool> $decided Tenant decisions already asked in this call
      */
@@ -194,10 +256,7 @@ final readonly class ServersOverview
             return true;
         }
         $checker = $this->accessChecker;
-        if ($checker instanceof MonitorAwareUptimeMonitorAccessCheckerInterface) {
-            return MonitorViewDecision::canView($checker, $user, $monitor);
-        }
-        $slug = $monitor->getTenant()->getSlug();
+        $slug    = $monitor->getTenant()->getSlug();
         if (!$checker instanceof TenantAwareUptimeMonitorAccessCheckerInterface) {
             // The dashboard permission is the viewer's, not the tenant's: asked once.
             return $decided[''] ??= $checker->canAccessDashboard($user);

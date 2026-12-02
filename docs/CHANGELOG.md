@@ -105,6 +105,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed (1.42.0, unreleased)
+
+- **Servers overview with a monitor-aware access checker (ZHL-L1):** the monitors the checker hides no longer use up the
+  read budget. The overview now reads the scope in keyset pages (`id > last id read ORDER BY id`, `MAX_SERVERS + 1` rows,
+  one query each, new `MonitorRepository::findPushPageByTenantSlugs()`) and decides each page, until more than 500
+  monitors are visible, the scope ends, or the new bounded scan cap `ServersOverview::SCAN_PAGES` (5 pages, 2505
+  monitors) is reached. Before, when the 501 lowest ids were all hidden, visible or shared servers at higher ids were never
+  read and the page showed *No servers* without a notice; now they are listed, and when the scan cap stops the read the
+  truncation notice shows, so the page is never silently empty while visible monitors may exist. Tenant-aware and
+  dashboard-only checkers (and `allow_unauthenticated`) keep the single read and the same notice rule. No schema change:
+  each page is a primary-key range.
+
 ## [1.41.0] - 2026-12-02
 
 ### Added
