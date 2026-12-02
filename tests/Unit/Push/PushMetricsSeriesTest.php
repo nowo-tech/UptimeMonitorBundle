@@ -11,11 +11,13 @@ use Nowo\UptimeMonitorBundle\Entity\Tenant;
 use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 use Nowo\UptimeMonitorBundle\Enum\MonitorType;
 use Nowo\UptimeMonitorBundle\Push\PushMetricsSeries;
+use Nowo\UptimeMonitorBundle\Push\PushThresholds;
 use Nowo\UptimeMonitorBundle\Repository\CheckResultRepository;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Clock\MockClock;
 
+use function array_map;
 use function count;
 
 #[CoversClass(PushMetricsSeries::class)]
@@ -121,5 +123,20 @@ final class PushMetricsSeriesTest extends TestCase
 
         $this->monitor->recordPush(new DateTimeImmutable(), ['disks' => 'junk']);
         self::assertSame(['metrics' => [], 'disks' => [], 'uptime_s' => null, 'cpu_count' => null], $series->gauges($this->monitor));
+    }
+
+    public function testGaugesOfGivesTheSameLevelsAsTheMonitorPageWithAnySampleAndLimits(): void
+    {
+        $sample = ['cpu_pct' => 80.0, 'mem_pct' => 50.0, 'load1' => 3.0, 'cpu_count' => 2, 'disks' => [['mount' => '/', 'used_pct' => 80.0]]];
+        $series = $this->series([]);
+        self::assertNull($series->gaugesOf(null, new PushThresholds()), 'no sample, no gauges');
+
+        $this->monitor->recordPush(new DateTimeImmutable(), $sample);
+        self::assertSame($series->gauges($this->monitor), $series->gaugesOf($sample, PushThresholds::of($this->monitor)), 'the monitor page is gaugesOf on its own sample');
+
+        $tight  = new PushThresholds(['cpu' => [70.0, 90.0], 'memory' => [40.0, 60.0], 'swap' => [null, null], 'load' => [null, null], 'disk' => [75.0, 79.0], 'inodes' => [85.0, 95.0]]);
+        $gauges = $series->gaugesOf($sample, $tight);
+        self::assertSame(['warn', 'warn', 'ok'], array_map(static fn (array $metric): string => $metric['level'], $gauges['metrics'] ?? []), 'the limits of the monitor decide');
+        self::assertSame('critical', $gauges['disks'][0]['level'] ?? null);
     }
 }

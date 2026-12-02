@@ -9,8 +9,8 @@ use Nowo\UiKitBundle\View\Action;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 
 /**
- * Host extension point of the admin pages (since 1.12): dispatched before the dashboard (`dashboard`) and a monitor
- * page (`monitor_show`) render, so a host adds header actions and its own sections (a template and its variables,
+ * Host extension point of the admin pages (since 1.12): dispatched before the dashboard (`dashboard`), a monitor
+ * page (`monitor_show`) and, since 1.41, the servers overview (`servers`, no tenant slug) render, so a host adds header actions and its own sections (a template and its variables,
  * rendered before or after the bundle content) without overriding a bundle template.
  *
  * Since 1.36 (REQ-ARCH-001 rules 1 and 4) the event carries scalars: {@see self::getMonitorId()} (null on the
@@ -34,8 +34,8 @@ final class UptimePageEvent
     /**
      * Creates the event of one page render.
      *
-     * @param string $page Page id: `dashboard` or `monitor_show`
-     * @param string $tenantSlug Tenant of the page
+     * @param string $page Page id: `dashboard`, `monitor_show` or (since 1.41) `servers`
+     * @param string $tenantSlug Tenant of the page (empty on the servers overview, which spans the viewer's tenants)
      * @param Monitor|null $monitor The monitor of a monitor page (deprecated accessor since 1.36: use `monitorId`)
      * @param DateTimeImmutable|null $occurredAt Since 1.36: when the page was requested (null = now)
      */
@@ -50,7 +50,7 @@ final class UptimePageEvent
     }
 
     /**
-     * Page id: `dashboard` or `monitor_show` (since 1.36; same as `page`).
+     * Page id: `dashboard`, `monitor_show` or `servers` (since 1.36; same as `page`).
      */
     public function getPage(): string
     {

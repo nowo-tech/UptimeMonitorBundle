@@ -32,6 +32,7 @@ use Nowo\UptimeMonitorBundle\Search\SearchKit\MonitorSearchDefinition;
 use Nowo\UptimeMonitorBundle\Security\AllowAllUptimeMonitorAccessChecker;
 use Nowo\UptimeMonitorBundle\Security\ConfigurableUptimeMonitorAccessChecker;
 use Nowo\UptimeMonitorBundle\Security\UptimeMonitorAccessCheckerInterface;
+use Nowo\UptimeMonitorBundle\Servers\ServersOverview;
 use Nowo\UptimeMonitorBundle\Share\DenyAllMonitorSharePolicy;
 use Nowo\UptimeMonitorBundle\Share\MonitorSharePolicyInterface;
 use Nowo\UptimeMonitorBundle\Share\MonitorShares;
@@ -294,6 +295,7 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
         $this->registerTenantLimits($container, $config['limits']);
         $this->registerHostHooks($container, $config['multi_tenant']['provisioner'], $config['web_ui']['settings']['sections_resolver']);
         $this->registerSearchKit($container, $config['search_kit'], (bool) $config['web_ui']['enabled']);
+        $this->registerServers($container, $config['web_ui']['servers'], $config['search_kit']['tenant_resolver']);
         $this->registerTablePrefixListener($container);
         $this->registerBundleEntityManager($container);
         $this->registerConflictResponsePolicy($container, $config['conflict_response']);
@@ -494,6 +496,20 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
             ->setArgument('$maxCandidates', (int) $search['max_candidates'])
             ->setArgument('$scope', new Reference(MonitorSearchTenants::class))
             ->addTag(self::SEARCH_KIT_TAG, ['priority' => 0]);
+    }
+
+    /**
+     * Since 1.41: wires the tenant resolver of the servers overview: `web_ui.servers.tenant_resolver`, else
+     * `search_kit.tenant_resolver`, else the request's tenant (never autowired from an interface, so only the configured
+     * service is called).
+     *
+     * @param array<string, mixed> $servers `web_ui.servers` configuration
+     */
+    private function registerServers(ContainerBuilder $container, array $servers, mixed $searchResolver): void
+    {
+        $id = $servers['tenant_resolver'] ?? $searchResolver;
+        $container->getDefinition(ServersOverview::class)
+            ->setArgument('$resolver', new Reference(is_string($id) && $id !== '' ? $id : RequestMonitorSearchTenantResolver::class));
     }
 
     /**

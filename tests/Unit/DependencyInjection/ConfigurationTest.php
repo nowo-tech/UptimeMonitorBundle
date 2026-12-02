@@ -271,6 +271,38 @@ final class ConfigurationTest extends TestCase
         self::assertSame(['ROLE_OPS'], $config['security']['roles']['manage']);
     }
 
+    public function testTheServersOverviewDefaultsAndOptions(): void
+    {
+        $default = (new Processor())->processConfiguration(new Configuration(), [[]])['web_ui']['servers'];
+        self::assertSame(['enabled' => true, 'path' => null, 'route_name' => 'nowo_uptime_servers', 'tenant_resolver' => null, 'per_page' => null], $default);
+
+        $set = (new Processor())->processConfiguration(new Configuration(), [['web_ui' => ['servers' => ['enabled' => false, 'path' => '/dashboard/uptime/servers', 'route_name' => 'app.servers', 'tenant_resolver' => 'app.tenants', 'per_page' => 25], 'templates' => ['servers' => 'uptime/servers.html.twig']]]])['web_ui'];
+        self::assertSame(['enabled' => false, 'path' => '/dashboard/uptime/servers', 'route_name' => 'app.servers', 'tenant_resolver' => 'app.tenants', 'per_page' => 25], $set['servers']);
+        self::assertSame(['servers' => 'uptime/servers.html.twig'], $set['templates']);
+    }
+
+    /**
+     * @return iterable<string, array{string, mixed}>
+     */
+    public static function invalidServersOptions(): iterable
+    {
+        yield 'path without a slash' => ['path', 'servers'];
+        yield 'path with a placeholder' => ['path', '/projects/{tenantSlug}/servers'];
+        yield 'path with a space' => ['path', '/a b'];
+        yield 'route name with a dash' => ['route_name', 'a-b'];
+        yield 'empty route name' => ['route_name', ''];
+        yield 'per page too small' => ['per_page', 4];
+        yield 'per page too large' => ['per_page', 201];
+    }
+
+    #[DataProvider('invalidServersOptions')]
+    public function testTheServersOverviewRefusesBadOptions(string $key, mixed $value): void
+    {
+        $this->expectException(InvalidConfigurationException::class);
+
+        (new Processor())->processConfiguration(new Configuration(), [['web_ui' => ['servers' => [$key => $value]]]]);
+    }
+
     public function testWebUiRejectsUnknownPages(): void
     {
         $this->expectException(InvalidConfigurationException::class);

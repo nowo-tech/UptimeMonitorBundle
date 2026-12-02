@@ -1,0 +1,43 @@
+// Servers overview (1.41): layout and level marks only; the page is a UiKit list, whose responsive table turns into
+// labelled cards on narrow containers (Modern Web Guidance: responsive-table, container queries, no media queries).
+// Colours are UiKit tokens (--nowo-ui-*) with the bundle palette as fallback; a level is never colour only: the symbol
+// before the value and the visually hidden word in the markup say it too.
+
+.uptime-server-name {
+  display: block;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.uptime-server-tenant {
+  display: block;
+  margin-block-start: 0.125rem;
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+
+.uptime-server-metric {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.uptime-server-metric[data-level='warn'] {
+  color: var(--nowo-ui-warning-text, var(--uptime-degraded, #b45309));
+  font-weight: 600;
+}
+
+.uptime-server-metric[data-level='critical'] {
+  color: var(--nowo-ui-danger-text, var(--nowo-ui-danger, var(--uptime-down, #b91c1c)));
+  font-weight: 700;
+}
+
+.uptime-server-metric[data-level='warn']::before,
+.uptime-server-metric[data-level='critical']::before {
+  margin-inline-end: 0.25em;
+  // Decorative: the empty alternative text keeps it out of the accessible name (the hidden word carries the level).
+  content: #{"'\\25B2' / ''"};
+}
+
+.uptime-server-metric[data-level='critical']::before {
+  content: #{"'\\25CF' / ''"};
+}

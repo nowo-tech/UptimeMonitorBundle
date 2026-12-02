@@ -7,6 +7,7 @@ namespace Nowo\UptimeMonitorBundle\Tests\Unit\Routing;
 use Nowo\UptimeMonitorBundle\Controller\Api\StatusApiController;
 use Nowo\UptimeMonitorBundle\Controller\DashboardController;
 use Nowo\UptimeMonitorBundle\Controller\MonitorController;
+use Nowo\UptimeMonitorBundle\Controller\ServersController;
 use Nowo\UptimeMonitorBundle\Controller\SettingsController;
 use Nowo\UptimeMonitorBundle\Controller\StatusPageController;
 use Nowo\UptimeMonitorBundle\Controller\TenantController;
@@ -81,6 +82,46 @@ final class UptimeMonitorRouteLoaderTest extends TestCase
         self::assertSame(['nowo_uptime_status_page', 'nowo_uptime_api_summary'], array_keys($routes->all()));
     }
 
+    public function testTheServersRouteIsUnderTheAdminPrefixAndAbsentUnderAPlaceholderPath(): void
+    {
+        self::assertSame('/%nowo_uptime_monitor.dashboard.path%/tenants/servers', $this->loader('/uptime')->load('.', UptimeMonitorRouteLoader::TYPE)->get('nowo_uptime_servers')?->getPath());
+        self::assertNull($this->loader('/projects/{tenantSlug}/uptime')->load('.', UptimeMonitorRouteLoader::TYPE)->get('nowo_uptime_servers'), 'the host owns its tenants: set web_ui.servers.path');
+    }
+
+    public function testTheServersRouteCanBeDisabledMovedAndAliased(): void
+    {
+        $off = $this->loader('/uptime', webUi: ['servers' => ['enabled' => false]])->load('.', UptimeMonitorRouteLoader::TYPE);
+        self::assertNull($off->get('nowo_uptime_servers'));
+        self::assertNotNull($off->get('nowo_uptime_tenant_index'), 'only this page');
+
+        $moved = $this->loader('/uptime', webUi: ['servers' => ['path' => '/dashboard/uptime/servers', 'route_name' => 'app_servers']])->load('.', UptimeMonitorRouteLoader::TYPE);
+        self::assertSame('/dashboard/uptime/servers', $moved->get('nowo_uptime_servers')?->getPath());
+        self::assertSame('nowo_uptime_servers', $moved->getAlias('app_servers')?->getId());
+
+        $same = $this->loader('/uptime', webUi: ['servers' => ['route_name' => 'nowo_uptime_servers']])->load('.', UptimeMonitorRouteLoader::TYPE);
+        self::assertNull($same->getAlias('nowo_uptime_servers'), 'the default name needs no alias');
+        $empty = $this->loader('/uptime', webUi: ['servers' => ['path' => '', 'route_name' => '']])->load('.', UptimeMonitorRouteLoader::TYPE);
+        self::assertSame('/%nowo_uptime_monitor.dashboard.path%/tenants/servers', $empty->get('nowo_uptime_servers')?->getPath());
+        self::assertSame([], array_keys($empty->getAliases()));
+    }
+
+    public function testAServersPathOfItsOwnSurvivesAPlaceholderDashboardPathAndTenantPaths(): void
+    {
+        $routes = $this->loader('/projects/{tenantSlug}/uptime', [
+            ['slug_prefix' => 'user-', 'path' => '/uptime/{tenantSlug}', 'name_prefix' => 'personal_', 'slug_requirement' => null],
+        ], webUi: ['servers' => ['path' => '/dashboard/uptime/servers']])->load('.', UptimeMonitorRouteLoader::TYPE);
+
+        self::assertSame('/dashboard/uptime/servers', $routes->get('nowo_uptime_servers')?->getPath());
+        self::assertNull($routes->get('personal_nowo_uptime_servers'), 'not a tenant route');
+    }
+
+    public function testADisabledWebUiRemovesTheServersPageToo(): void
+    {
+        $routes = $this->loader('/uptime', webUiEnabled: false)->load('.', UptimeMonitorRouteLoader::TYPE);
+
+        self::assertNull($routes->get('nowo_uptime_servers'));
+    }
+
     public function testItHandlesItsOwnImportTypeOnly(): void
     {
         $loader = $this->loader('/uptime');
@@ -91,8 +132,9 @@ final class UptimeMonitorRouteLoaderTest extends TestCase
 
     /**
      * @param list<array{slug_prefix: string, path: string, name_prefix: string, slug_requirement: string|null}> $tenantPaths
+     * @param array<string, mixed> $webUi More `web_ui` keys (`servers`)
      */
-    private function loader(string $dashboardPath, array $tenantPaths = [], bool $webUiEnabled = true, bool $strict = false): UptimeMonitorRouteLoader
+    private function loader(string $dashboardPath, array $tenantPaths = [], bool $webUiEnabled = true, bool $strict = false, array $webUi = []): UptimeMonitorRouteLoader
     {
         $bundleRoutes = new class extends Loader {
             public function load(mixed $resource, ?string $type = null): RouteCollection
@@ -100,6 +142,7 @@ final class UptimeMonitorRouteLoaderTest extends TestCase
                 $routes = new RouteCollection();
                 $prefix = '/%nowo_uptime_monitor.dashboard.path%';
                 $routes->add('nowo_uptime_tenant_index', new Route($prefix . '/tenants', ['_controller' => TenantController::class . '::index']));
+                $routes->add('nowo_uptime_servers', new Route($prefix . '/tenants/servers', ['_controller' => ServersController::class . '::index']));
                 $routes->add('nowo_uptime_dashboard', new Route($prefix . '/{tenantSlug}', ['_controller' => DashboardController::class . '::index']));
                 $routes->add('nowo_uptime_monitor_new', new Route($prefix . '/{tenantSlug}/monitors/new', ['_controller' => MonitorController::class . '::new']));
                 $routes->add('nowo_uptime_settings_general', new Route($prefix . '/{tenantSlug}/settings/general', ['_controller' => SettingsController::class . '::general']));
@@ -115,7 +158,7 @@ final class UptimeMonitorRouteLoaderTest extends TestCase
                 return $resource === '@UptimeMonitorBundle/Resources/config/routes.yaml';
             }
         };
-        $loader = new UptimeMonitorRouteLoader($dashboardPath, null, $tenantPaths, ['enabled' => $webUiEnabled, 'strict_tenant_paths' => $strict]);
+        $loader = new UptimeMonitorRouteLoader($dashboardPath, null, $tenantPaths, ['enabled' => $webUiEnabled, 'strict_tenant_paths' => $strict] + $webUi);
         $loader->setResolver(new LoaderResolver([$bundleRoutes, $loader]));
 
         return $loader;

@@ -7,6 +7,7 @@ namespace Nowo\UptimeMonitorBundle\Tests\Integration\Contract;
 use DateTimeImmutable;
 use Nowo\FormKitBundle\Form\Constraint\ConstraintDefinitionFactory;
 use Nowo\FormKitBundle\Form\FormOptionsMerger;
+use Nowo\UiKitBundle\Listing\SortRequest;
 use Nowo\UiKitBundle\View\Action;
 use Nowo\UiKitBundle\View\BackLink;
 use Nowo\UiKitBundle\View\Column;
@@ -40,6 +41,7 @@ use Nowo\UptimeMonitorBundle\Form\Model\SettingsStatusPageData;
 use Nowo\UptimeMonitorBundle\Form\Model\TagFormData;
 use Nowo\UptimeMonitorBundle\Form\MonitorFormType;
 use Nowo\UptimeMonitorBundle\Form\MonitorSearchFormType;
+use Nowo\UptimeMonitorBundle\Form\ServersFilterFormType;
 use Nowo\UptimeMonitorBundle\Form\SettingsAppearanceFormType;
 use Nowo\UptimeMonitorBundle\Form\SettingsGeneralFormType;
 use Nowo\UptimeMonitorBundle\Form\SettingsHistoryFormType;
@@ -47,6 +49,8 @@ use Nowo\UptimeMonitorBundle\Form\SettingsReverseProxyFormType;
 use Nowo\UptimeMonitorBundle\Form\SettingsStatusPageFormType;
 use Nowo\UptimeMonitorBundle\Form\TagFormType;
 use Nowo\UptimeMonitorBundle\Form\TenantFormType;
+use Nowo\UptimeMonitorBundle\Servers\ServerRow;
+use Nowo\UptimeMonitorBundle\Servers\ServerStatus;
 use Nowo\UptimeMonitorBundle\Ui\UptimeAreaNav;
 use Nowo\UptimeMonitorBundle\Ui\UptimePages;
 use ReflectionProperty;
@@ -60,6 +64,7 @@ use Symfony\Component\Translation\Translator;
 use Symfony\Component\Validator\Validation;
 
 use function basename;
+use function count;
 use function dirname;
 use function explode;
 use function glob;
@@ -93,6 +98,50 @@ final class PageFixtures
             ),
             'tenants' => $tenants,
         ];
+    }
+
+    /**
+     * The servers overview: three servers (down at critical disk, up, no data) in one page, or none.
+     *
+     * @return array<string, mixed>
+     */
+    public static function servers(bool $empty = false): array
+    {
+        $rows = $empty ? [] : [
+            new ServerRow(7, self::SLUG, 'Main', 'web-01', ServerStatus::Down, new DateTimeImmutable('2026-12-01 11:59:00'), ['cpu' => ['value' => 91.5, 'level' => 'warn'], 'memory' => ['value' => 40.0, 'level' => 'ok'], 'swap' => null, 'load' => ['value' => 3.25, 'level' => 'critical'], 'disk' => ['value' => 96.0, 'level' => 'critical']], '/var', ['cpu', 'load', 'disk']),
+            new ServerRow(8, self::SLUG, 'Main', 'web-02', ServerStatus::Up, new DateTimeImmutable('2026-12-01 11:59:50'), ['cpu' => ['value' => 12.0, 'level' => 'ok'], 'memory' => ['value' => 33.3, 'level' => 'ok'], 'swap' => ['value' => 0.0, 'level' => 'ok'], 'load' => ['value' => 0.2, 'level' => 'ok'], 'disk' => ['value' => 55.0, 'level' => 'ok']], '/', []),
+            new ServerRow(9, 'acme', 'Acme Corp', 'db-01', ServerStatus::NoData, null, ['cpu' => null, 'memory' => null, 'swap' => null, 'load' => null, 'disk' => null], null, []),
+        ];
+        $form = self::forms()->create(ServersFilterFormType::class, null, ['method' => 'GET'])->createView();
+
+        return [
+            'page' => new ListPage(
+                new PageHeader(UptimePages::label('servers.title'), UptimePages::label('servers.intro')),
+                [
+                    new Column('name', UptimePages::label('servers.col.name'), sortable: true, required: true, phone: 'primary'),
+                    new Column('status', UptimePages::label('servers.col.status'), sortable: true, required: true),
+                    new Column('last_push', UptimePages::label('servers.col.last_push'), sortable: true, priority: 2),
+                    new Column('cpu', UptimePages::label('servers.col.cpu'), sortable: true, align: 'end'),
+                    new Column('memory', UptimePages::label('servers.col.memory'), sortable: true, align: 'end'),
+                    new Column('swap', UptimePages::label('servers.col.swap'), align: 'end', priority: 3),
+                    new Column('load', UptimePages::label('servers.col.load'), sortable: true, align: 'end', priority: 2),
+                    new Column('disk', UptimePages::label('servers.col.disk'), sortable: true, align: 'end'),
+                ],
+                $rows,
+                $form,
+                static fn (ServerRow $row): array => [Action::view('/main/monitors/' . $row->id, UptimePages::label('servers.open'))],
+                empty: new EmptyState(UptimePages::label('servers.empty.title'), UptimePages::label('servers.empty.message')),
+                filtersClearHref: '/tenants/servers',
+                bundle: UptimePages::BUNDLE,
+                attributes: ['data-testid' => 'uptime-servers'],
+                sorting: new SortRequest('cpu', 'desc', ['name' => 'asc', 'status' => 'asc', 'last_push' => 'desc', 'cpu' => 'desc', 'memory' => 'desc', 'load' => 'desc', 'disk' => 'desc']),
+            ),
+            'servers_now'       => (new DateTimeImmutable('2026-12-01 12:00:00'))->getTimestamp(),
+            'servers_total'     => count($rows),
+            'servers_truncated' => !$empty,
+            'servers_max'       => 500,
+            'page_sections'     => ['before' => [], 'after' => $empty ? [] : [['template' => 'host/_section.html.twig', 'context' => ['note' => 'Shared with Ana']]]],
+        ] + self::shared();
     }
 
     /**
@@ -612,6 +661,7 @@ final class PageFixtures
             ->addType(self::withMerger(new CsrfActionFormType()))
             ->addType(self::withMerger(new BackupImportFormType()))
             ->addType(self::withMerger(new MonitorSearchFormType()))
+            ->addType(self::withMerger(new ServersFilterFormType()))
             ->getFormFactory();
     }
 }

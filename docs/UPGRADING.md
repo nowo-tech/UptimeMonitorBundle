@@ -8,6 +8,7 @@ This guide helps you upgrade between versions of the Uptime Monitor Bundle.
 - [From 1.3.7 to 1.3.8](#from-137-to-138)
 - [From 1.3.6 to 1.3.7](#from-136-to-137)
 - [Unreleased](#unreleased)
+- [To 1.41.0](#to-1410)
 - [To 1.40.2](#to-1402)
 - [To 1.40.1](#to-1401)
 - [To 1.40.0](#to-1400)
@@ -150,6 +151,59 @@ composer update nowo-tech/uptime-monitor-bundle
 ```
 
 ## Unreleased
+
+## To 1.41.0
+
+From **1.40.2**:
+
+```bash
+composer update nowo-tech/uptime-monitor-bundle
+```
+
+**Schema (one index, no data change).** The latest-check query of the servers overview reads the new index
+`idx_uptime_check_monitor_id` on `uptime_check_result (monitor_id, id)`. `bin/console nowo:uptime:sync-schema` creates
+it, or add it to a migration (the table name carries your `doctrine.table_prefix`, if any):
+
+```sql
+-- MySQL / MariaDB / PostgreSQL / SQLite
+CREATE INDEX idx_uptime_check_monitor_id ON uptime_check_result (monitor_id, id);
+-- down
+DROP INDEX idx_uptime_check_monitor_id ON uptime_check_result;   -- MySQL / MariaDB
+DROP INDEX idx_uptime_check_monitor_id;                           -- PostgreSQL / SQLite
+```
+
+Without it the overview still works (it reads the `(monitor_id, checked_at)` index and the primary key, slower on a big
+`uptime_check_result`). `doctrine:schema:validate` reports the index as missing until it exists.
+
+**New page, nothing to do to keep what you have.** `nowo_uptime_servers` is added at `<path_prefix>/tenants/servers` (the
+`/tenants/…` segment is the only one the tenant dashboard route `/{tenantSlug}` can never be, so no tenant slug is shadowed).
+It is under `web_ui.enabled`, answers 403 / 404 as the other admin pages do (`canAccessDashboard`, then the access checker per
+monitor), and lists nothing for a viewer whose tenant resolver gives no tenant. To keep it out:
+
+```yaml
+nowo_uptime_monitor:
+    web_ui:
+        servers:
+            enabled: false      # the route does not exist
+```
+
+To serve it under your own URL and tenants (e.g. Beacon, `/dashboard/uptime/servers`, the tenants of the active context):
+
+```yaml
+nowo_uptime_monitor:
+    web_ui:
+        servers:
+            path: /dashboard/uptime/servers      # a full path (no {tenantSlug}); needed when path_prefix holds {tenantSlug}
+            route_name: app_uptime_servers       # an alias of nowo_uptime_servers, for your menu and breadcrumbs
+            tenant_resolver: app.uptime.tenants  # a service implementing Search\MonitorSearchTenantsResolverInterface
+            per_page: 25
+```
+
+`bin/console nowo:uptime:seed-demo` now refuses `kernel.environment: prod` (the literal name only; add `--force-prod` for a deliberate seed); demos run in `dev` and are unaffected. `SeedDemoCommand` has a new optional last constructor argument (the environment, default `dev`: a command built by hand without it has no guard).
+
+Template contract: the new template id `servers` (`servers/index.html.twig`, a UiKit `page/list`); nothing existing changes.
+`UptimePageEvent` is also dispatched for the page `servers` (empty tenant slug): listeners that assume a tenant slug on
+every page should check `getPage()`.
 
 ## To 1.40.2
 

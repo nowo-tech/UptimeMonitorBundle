@@ -29,6 +29,8 @@ explicit per-call deadlines, so they never pin a FrankenPHP thread — see [Time
 - ✅ Mercure real-time dashboard sync (`dashboard.sync: mercure`)
 - ✅ Monitors as code: `nowo:uptime:apply-monitors` applies push monitors from a JSON file (schema shipped), with push
   tokens from a 0600 file or stdin only — see [docs/PUSH-MONITORS.md](docs/PUSH-MONITORS.md#monitors-as-code)
+- ✅ Servers overview (1.41): every server health push monitor of your tenants in one filterable, sortable list with status,
+  last push and CPU / memory / swap / load / disk levels — see [docs/USAGE.md](docs/USAGE.md#servers-overview-141)
 - ✅ Multi-tenant access checkers: per-tenant and per-monitor decisions, and `security.denied_tenant_status: 404` to
   hide tenants a user may not access — see [docs/CONFIGURATION.md](docs/CONFIGURATION.md#security-req-ui-002)
 - ✅ Ports for multi-tenant and DDD hosts: cross-tenant monitor lists and counts as read models, bulk tenant switch,
