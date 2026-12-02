@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Nowo\UptimeMonitorBundle\Repository;
 
 use DateTimeImmutable;
-use DateTimeInterface;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
+use Doctrine\DBAL\ArrayParameterType;
+use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Query\ResultSetMapping;
 use Doctrine\Persistence\ManagerRegistry;
 use Nowo\UptimeMonitorBundle\Entity\CheckResult;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
@@ -15,9 +17,11 @@ use Nowo\UptimeMonitorBundle\Query\LatestSample;
 use SortDirection;
 
 use function array_filter;
+use function array_unique;
 use function array_values;
 use function count;
 use function is_array;
+use function sprintf;
 
 /**
  * @extends ServiceEntityRepository<CheckResult>
@@ -81,8 +85,11 @@ class CheckResultRepository extends ServiceEntityRepository
 
     /**
      * The latest check of each of these monitors, in ONE query whatever the number of ids (since 1.41): the row with
-     * the highest id of the monitor (`MAX(id)` over the `(monitor_id, id)` index; ids grow with time, and the same SQL
-     * runs on SQLite, MySQL, MariaDB and PostgreSQL). Scalars only: no entity is loaded or managed.
+     * the highest id of the monitor (ids grow with time). A native derived-table join (the same SQL on SQLite, MySQL,
+     * MariaDB and PostgreSQL): `MAX(id) … WHERE monitor_id IN (…) GROUP BY monitor_id` over the `(monitor_id, id)` index,
+     * then one primary-key lookup per monitor; never a scan of the whole table (an `IN (SELECT MAX …)` makes MySQL scan
+     * every row and probe the subquery). Table and columns come from the class metadata (`doctrine.table_prefix`).
+     * Scalars only: no entity is loaded or managed.
      *
      * @param list<int> $monitorIds Monitor ids (invalid ids are dropped; an empty list reads nothing)
      *
@@ -90,29 +97,44 @@ class CheckResultRepository extends ServiceEntityRepository
      */
     public function findLatestSamplesByMonitorIds(array $monitorIds): array
     {
-        $ids = array_values(array_filter($monitorIds, static fn (int $id): bool => $id > 0));
+        $ids = array_values(array_unique(array_filter($monitorIds, static fn (int $id): bool => $id > 0)));
         if ($ids === []) {
             return [];
         }
 
+        $em       = $this->getEntityManager();
+        $metadata = $em->getClassMetadata(CheckResult::class);
+        $platform = $em->getConnection()->getDatabasePlatform();
+        $quotes   = $em->getConfiguration()->getQuoteStrategy();
+        $table    = $quotes->getTableName($metadata, $platform);
+        $id       = $quotes->getColumnName('id', $metadata, $platform);
+        $monitor  = $metadata->getSingleAssociationJoinColumnName('monitor');
+        $sql      = sprintf(
+            'SELECT c.%2$s AS monitor_id, c.%3$s AS checked_at, c.%4$s AS status, c.%5$s AS metadata FROM %1$s c INNER JOIN (SELECT MAX(%6$s) AS latest_id FROM %1$s WHERE %2$s IN (:ids) GROUP BY %2$s) m ON m.latest_id = c.%6$s',
+            $table,
+            $monitor,
+            $quotes->getColumnName('checkedAt', $metadata, $platform),
+            $quotes->getColumnName('status', $metadata, $platform),
+            $quotes->getColumnName('metadata', $metadata, $platform),
+            $id,
+        );
+        $mapping = (new ResultSetMapping())
+            ->addScalarResult('monitor_id', 'monitorId', Types::INTEGER)
+            ->addScalarResult('checked_at', 'checkedAt', Types::DATETIME_IMMUTABLE)
+            ->addScalarResult('status', 'status', Types::STRING)
+            ->addScalarResult('metadata', 'metadata', Types::JSON);
+
         /** @var list<array<string, mixed>> $rows */
-        $rows = $this->getEntityManager()->createQueryBuilder()
-            ->select('IDENTITY(c.monitor) AS monitorId', 'c.checkedAt AS checkedAt', 'c.status AS status', 'c.metadata AS metadata')
-            ->from(CheckResult::class, 'c')
-            // Uncorrelated: one grouped MAX(id) pass over the (monitor_id, id) index; a correlated subquery runs once per row.
-            ->andWhere('c.id IN (SELECT MAX(c2.id) FROM ' . CheckResult::class . ' c2 WHERE IDENTITY(c2.monitor) IN (:ids) GROUP BY c2.monitor)')
-            ->setParameter('ids', $ids)
-            ->getQuery()
+        $rows = $em->createNativeQuery($sql, $mapping)
+            ->setParameter('ids', $ids, ArrayParameterType::INTEGER)
             ->getArrayResult();
 
         $latest = [];
         foreach ($rows as $row) {
-            $status   = $row['status'] ?? null;
+            $status   = CheckStatus::tryFrom((string) ($row['status'] ?? ''));
             $at       = $row['checkedAt'] ?? null;
             $metadata = $row['metadata'] ?? null;
-            $status   = $status instanceof CheckStatus ? $status : CheckStatus::tryFrom((string) $status);
-            $at       = $at instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($at) : new DateTimeImmutable((string) $at);
-            if ($status instanceof CheckStatus) {
+            if ($status instanceof CheckStatus && $at instanceof DateTimeImmutable) {
                 $latest[(int) $row['monitorId']] = new LatestSample($at, $status, is_array($metadata) && $metadata !== [] ? $metadata : null);
             }
         }

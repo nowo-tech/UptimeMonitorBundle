@@ -263,22 +263,35 @@ final class ServersOverviewDbTest extends TestCase
         self::assertCount(3, $latest);
         self::assertSame(1, $this->statements());
         $sql = implode("\n", $this->log->statements);
-        self::assertSame(1, preg_match_all('/\bSELECT\b/i', $sql) - 1, 'the outer query and one subquery');
-        self::assertMatchesRegularExpression('/\bIN\s*\(\s*SELECT\s+MAX\(/i', $sql);
-        self::assertDoesNotMatchRegularExpression('/WHERE[^()]*\w+\.monitor_id\s*=\s*\w+\.monitor_id/i', $sql, 'the subquery is not correlated with the outer row');
+        self::assertSame(1, preg_match_all('/\bSELECT\b/i', $sql) - 1, 'the outer query and one derived table');
+        self::assertMatchesRegularExpression('/\bJOIN\s*\(\s*SELECT\s+MAX\(/i', $sql, 'a derived-table join, not IN (SELECT MAX ...)');
+        self::assertDoesNotMatchRegularExpression('/\bIN\s*\(\s*SELECT\b/i', $sql);
 
-        // EXPLAIN guard: the engine's own plan has no per-row (correlated / dependent) subquery.
+        // EXPLAIN guard: the engine's own plan has no per-row (correlated / dependent) subquery and the outer table is
+        // read by primary key, never scanned whole.
         $ids      = array_map(static fn (Monitor $m): int => (int) $m->getId(), $monitors);
         $platform = $connection->getDatabasePlatform();
         if ($platform instanceof SQLitePlatform) {
             $plan = implode("\n", array_map(static fn (array $row): string => (string) ($row['detail'] ?? ''), $connection->fetchAllAssociative('EXPLAIN QUERY PLAN ' . $sql, $ids)));
             self::assertStringNotContainsStringIgnoringCase('CORRELATED', $plan, $plan);
+            self::assertDoesNotMatchRegularExpression('/\bSCAN c\b/', $plan, $plan);
         } elseif ($platform instanceof PostgreSQLPlatform) {
             $plan = implode("\n", $connection->fetchFirstColumn('EXPLAIN ' . $sql, $ids));
             self::assertStringNotContainsString('SubPlan', $plan, $plan);
         } else {
-            $types = array_map(static fn (array $row): string => strtoupper((string) ($row['select_type'] ?? '')), $connection->fetchAllAssociative('EXPLAIN ' . $sql, $ids));
-            self::assertNotContains('DEPENDENT SUBQUERY', $types, implode(', ', $types));
+            $connection->fetchAllAssociative('ANALYZE TABLE ' . $table); // returns a result set: fetched, not executed
+            $plan  = $connection->fetchAllAssociative('EXPLAIN ' . $sql, $ids);
+            $text  = implode("\n", array_map(static fn (array $row): string => implode(' | ', array_map(static fn (mixed $v): string => (string) $v, $row)), $plan));
+            $outer = 0;
+            foreach ($plan as $row) {
+                self::assertNotSame('DEPENDENT SUBQUERY', strtoupper((string) ($row['select_type'] ?? '')), $text);
+                if (($row['table'] ?? null) === 'c') {
+                    ++$outer;
+                    self::assertNotContains(strtolower((string) ($row['type'] ?? '')), ['all', 'index'], $text);
+                    self::assertLessThanOrEqual(10, (int) ($row['rows'] ?? 0), $text);
+                }
+            }
+            self::assertSame(1, $outer, $text);
         }
     }
 

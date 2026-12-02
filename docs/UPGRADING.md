@@ -199,7 +199,7 @@ nowo_uptime_monitor:
             per_page: 25
 ```
 
-`bin/console nowo:uptime:seed-demo` now refuses `kernel.environment: prod` (add `--force-prod` for a deliberate seed); demos run in `dev` and are unaffected. `SeedDemoCommand` has a new optional last constructor argument (the environment).
+`bin/console nowo:uptime:seed-demo` now refuses `kernel.environment: prod` (the literal name only; add `--force-prod` for a deliberate seed); demos run in `dev` and are unaffected. `SeedDemoCommand` has a new optional last constructor argument (the environment, default `dev`: a command built by hand without it has no guard).
 
 Template contract: the new template id `servers` (`servers/index.html.twig`, a UiKit `page/list`); nothing existing changes.
 `UptimePageEvent` is also dispatched for the page `servers` (empty tenant slug): listeners that assume a tenant slug on

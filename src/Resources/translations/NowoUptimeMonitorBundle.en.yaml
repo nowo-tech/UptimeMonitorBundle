@@ -467,7 +467,7 @@ servers.intro: 'Server health of the monitors that push their metrics, against t
 servers.open: 'Open'
 servers.empty.title: 'No servers'
 servers.empty.message: 'No server health monitor reports here yet.'
-servers.truncated: 'Only the first %max% servers are listed: more are in scope. Narrow the tenants or the filters.'
+servers.truncated: 'Only the first %max% servers are listed: more are in scope. Narrow the tenants.'
 servers.never: 'Never'
 servers.col.name: 'Server'
 servers.col.status: 'Status'

@@ -187,7 +187,9 @@ final class ServersOverviewTest extends TestCase
         $monitors->expects(self::once())->method('findPushByTenantSlugs')->with(['acme'])->willReturn([]);
         $tokens = new TokenStorage();
         $tokens->setToken(new UsernamePasswordToken(new InMemoryUser('ana', null), 'main'));
-        $overview = new ServersOverview($resolver, $monitors, $this->createStub(CheckResultRepository::class), new PushMetricsSeries($this->createStub(CheckResultRepository::class)), $this->createStub(UptimeMonitorAccessCheckerInterface::class), $tokens);
+        $dashboard = $this->createStub(UptimeMonitorAccessCheckerInterface::class);
+        $dashboard->method('canAccessDashboard')->willReturn(true);
+        $overview = new ServersOverview($resolver, $monitors, $this->createStub(CheckResultRepository::class), new PushMetricsSeries($this->createStub(CheckResultRepository::class)), $dashboard, $tokens);
         self::assertSame([], $overview->servers(new ServersCriteria()));
 
         $none = new ServersOverview($resolver, $this->createMock(MonitorRepository::class), $this->createStub(CheckResultRepository::class), new PushMetricsSeries($this->createStub(CheckResultRepository::class)), $this->createStub(UptimeMonitorAccessCheckerInterface::class), $this->tokensFor('bob'));
@@ -390,20 +392,53 @@ final class ServersOverviewTest extends TestCase
         self::assertFalse($this->overview([])->overview(new ServersCriteria())->truncated);
     }
 
-    public function testTheCapIsReportedWhenNothingReadIsVisible(): void
+    public function testTheCapIsNotReportedWhenNothingReadIsVisible(): void
     {
         $many = [];
         for ($i = 1; $i <= ServersOverview::MAX_SERVERS + 1; ++$i) {
-            $many[] = new Monitor($this->main, 'srv-' . $i, MonitorType::Push, 'push');
+            $monitor = new Monitor($this->main, 'srv-' . $i, MonitorType::Push, 'push');
+            (new ReflectionProperty($monitor, 'id'))->setValue($monitor, 1000 + $i);
+            $many[] = $monitor;
         }
         $monitors = $this->createStub(MonitorRepository::class);
         $monitors->method('findPushByTenantSlugs')->willReturn($many);
+
+        // A monitor-aware checker that hides every monitor read: no notice (it would tell that hidden monitors exist).
+        $none = $this->createStub(IdAndMonitorAwareChecker::class);
+        $none->method('canViewMonitorId')->willReturn(false);
+        $result = $this->overview(checker: $none, monitors: $monitors)->overview(new ServersCriteria());
+        self::assertSame([], $result->rows);
+        self::assertFalse($result->truncated);
+
+        // One visible monitor among the 501 read: the cut is real for the viewer, the notice shows.
+        $one = $this->createStub(IdAndMonitorAwareChecker::class);
+        $one->method('canViewMonitorId')->willReturnCallback(static fn (object $user, string $slug, int $id): bool => $id === 1001);
+        $result = $this->overview(checker: $one, monitors: $monitors)->overview(new ServersCriteria());
+        self::assertCount(1, $result->rows);
+        self::assertTrue($result->truncated);
+    }
+
+    public function testTenantWideDecisionsAreTakenBeforeTheRead(): void
+    {
+        // A tenant-aware checker: only the allowed tenants reach the query (denied ones never use the read budget).
+        $checker = $this->createStub(TenantAwareUptimeMonitorAccessCheckerInterface::class);
+        $checker->method('canAccessTenant')->willReturnCallback(static fn (object $user, string $slug): bool => $slug === 'acme');
+        $monitors = $this->createMock(MonitorRepository::class);
+        $monitors->expects(self::once())->method('findPushByTenantSlugs')->with(['acme'], ServersOverview::MAX_SERVERS + 1)->willReturn([]);
+        self::assertFalse($this->overview(checker: $checker, monitors: $monitors)->overview(new ServersCriteria())->truncated);
+
+        // A dashboard-only checker that refuses, and a tenant-aware one that refuses every tenant: nothing is read.
         $deny = $this->createStub(UptimeMonitorAccessCheckerInterface::class);
         $deny->method('canAccessDashboard')->willReturn(false);
-
-        $result = $this->overview(checker: $deny, monitors: $monitors)->overview(new ServersCriteria());
+        $never = $this->createMock(MonitorRepository::class);
+        $never->expects(self::never())->method('findPushByTenantSlugs');
+        $result = $this->overview(checker: $deny, monitors: $never)->overview(new ServersCriteria());
         self::assertSame([], $result->rows);
-        self::assertTrue($result->truncated);
+        self::assertFalse($result->truncated);
+
+        $noTenant = $this->createStub(TenantAwareUptimeMonitorAccessCheckerInterface::class);
+        $noTenant->method('canAccessTenant')->willReturn(false);
+        self::assertSame([], $this->overview(checker: $noTenant, monitors: $never)->overview(new ServersCriteria())->rows);
     }
 
     public function testADiskThatReportsOnlyInodesFillsTheDiskCell(): void

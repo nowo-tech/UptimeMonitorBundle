@@ -66,11 +66,13 @@ warning or critical. A server without a value for the sorted metric is always la
 monitor**; a viewer without a security token sees nothing unless `security.allow_unauthenticated`. The page is allowed by the
 access checker's `canAccessDashboard()`, and every monitor is then decided as the monitor list decides it: a
 monitor-aware checker's `canViewMonitor()` / `canViewMonitorId()`, else a tenant-aware checker's `canAccessTenant()` (asked
-once per tenant), else `canAccessDashboard()`. At most `ServersOverview::MAX_SERVERS` (500) monitors of the scope are read (the read takes one more, the access check runs on what was read, then the cut); with more in scope the page shows a notice (`servers_truncated`, `ServersResult::$truncated`, translation `servers.truncated`) and the list is the first 500 by id: narrow the tenants.
+once per tenant), else `canAccessDashboard()`. Tenant-wide decisions (a tenant-aware or a dashboard-only checker) are taken before the read: only the allowed tenants are queried. At most `ServersOverview::MAX_SERVERS` (500) monitors of the scope are read (the read takes one more, a monitor-aware checker decides on what was read, then the cut); when more are in scope and at least one read monitor is visible, the page shows a notice (`servers_truncated`, `ServersResult::$truncated`, translation `servers.truncated`) and the list is the first 500 by id: narrow the tenants. Residual with a monitor-aware checker: monitors it hides inside the viewer's tenants still use the read budget, so the notice can show (and visible servers past the first 501 ids be cut) because of monitors the viewer cannot see; it only tells that more than 500 push monitors exist in tenants the viewer already has, never names, ids or counts.
 
 **Queries.** Two per page, whatever the number of servers: the push monitors of the tenants with their tenant, and
-`CheckResultRepository::findLatestSamplesByMonitorIds()` (the latest check of every monitor id: one uncorrelated grouped
-`MAX(id)` pass over the `(monitor_id, id)` index, no per-row subquery, the same SQL on SQLite, MySQL, MariaDB and PostgreSQL). A host reads the same list in PHP:
+`CheckResultRepository::findLatestSamplesByMonitorIds()` (the latest check of every monitor id: a native derived-table join,
+`MAX(id) … WHERE monitor_id IN (…) GROUP BY monitor_id` over the `(monitor_id, id)` index then one primary-key lookup per
+monitor, never a scan of the whole table; the same SQL on SQLite, MySQL, MariaDB and PostgreSQL, table name from the
+metadata so `doctrine.table_prefix` applies). A host reads the same list in PHP:
 
 ```php
 $rows = $overview->servers(new ServersCriteria(status: ServerStatus::Down, sort: ServersSort::Cpu, descending: true)); // list<ServerRow>
@@ -84,7 +86,9 @@ phones the UiKit list turns the table into labelled cards.
 
 **Demo data.** `bin/console nowo:uptime:seed-demo --servers` adds two server health monitors (`demo_server_web`,
 `demo_server_db`) with a synthetic history of an hour. `seed-demo` (with or without `--servers`) refuses to run when
-`kernel.environment` is `prod` unless `--force-prod` is given.
+`kernel.environment` is `prod` unless `--force-prod` is given. The guard matches the literal `prod` only (an environment
+named `production` or `staging` is not refused), and a command built by hand without the environment argument defaults to
+`dev` (no guard); the container always injects `%kernel.environment%`.
 
 ## Settings
 
