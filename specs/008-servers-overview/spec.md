@@ -40,7 +40,7 @@ against the thresholds, sortable and filterable, *no data* first, each linking t
   storage on each call and keeps nothing; the controller keeps no request state.
 - **FR-SERVERS-007** `UptimePageEvent` is dispatched for the page `servers` (empty tenant slug): header actions and sections.
 - **FR-SERVERS-008** Demo data: `nowo:uptime:seed-demo --servers` creates two server health monitors with a synthetic history; seed-demo refuses `prod` (the literal environment name) without `--force-prod`.
-- **FR-SERVERS-009** Tenant-wide access decisions (tenant-aware, dashboard-only checkers) are taken before the read; at most `MAX_SERVERS` (500) monitors are read (one more is read to know), a monitor-aware checker decides on what was read, a cut is reported (`ServersResult::$truncated`, a visible notice) only when at least one read monitor is visible; metrics are the monitor's last push, the latest check only as a fallback; the latest check is read by a derived-table join (bounded rows on every engine).
+- **FR-SERVERS-009** Tenant-wide access decisions (tenant-aware, dashboard-only checkers) are taken before the read; at most `MAX_SERVERS` (500) monitors are read (one more is read to know), a monitor-aware checker decides on what was read, a cut is reported (`ServersResult::$truncated`, a visible notice) only when at least one read monitor is visible (with a monitor-aware checker that hides every monitor read, the page is empty without a notice even if visible monitors exist at higher ids: keyset paging planned for 1.42); metrics are the monitor's last push, the latest check only as a fallback; the latest check is read by a derived-table join (bounded rows on every engine).
 
 ## Acceptance
 

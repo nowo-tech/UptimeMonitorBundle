@@ -8,6 +8,7 @@ use DateTimeImmutable;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\DBAL\ArrayParameterType;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\Mapping\ToOneOwningSideMapping;
 use Doctrine\ORM\Query\ResultSetMapping;
 use Doctrine\Persistence\ManagerRegistry;
 use Nowo\UptimeMonitorBundle\Entity\CheckResult;
@@ -19,6 +20,7 @@ use SortDirection;
 use function array_filter;
 use function array_unique;
 use function array_values;
+use function assert;
 use function count;
 use function is_array;
 use function sprintf;
@@ -108,8 +110,10 @@ class CheckResultRepository extends ServiceEntityRepository
         $quotes   = $em->getConfiguration()->getQuoteStrategy();
         $table    = $quotes->getTableName($metadata, $platform);
         $id       = $quotes->getColumnName('id', $metadata, $platform);
-        $monitor  = $metadata->getSingleAssociationJoinColumnName('monitor');
-        $sql      = sprintf(
+        $mapping  = $metadata->getAssociationMapping('monitor');
+        assert($mapping instanceof ToOneOwningSideMapping); // CheckResult::$monitor is a many-to-one (owning side)
+        $monitor = $quotes->getJoinColumnName($mapping->joinColumns[0], $metadata, $platform);
+        $sql     = sprintf(
             'SELECT c.%2$s AS monitor_id, c.%3$s AS checked_at, c.%4$s AS status, c.%5$s AS metadata FROM %1$s c INNER JOIN (SELECT MAX(%6$s) AS latest_id FROM %1$s WHERE %2$s IN (:ids) GROUP BY %2$s) m ON m.latest_id = c.%6$s',
             $table,
             $monitor,
