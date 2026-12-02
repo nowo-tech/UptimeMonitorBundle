@@ -467,6 +467,7 @@ servers.intro: 'Zustand der Server, die ihre Metriken senden, gemessen an ihren 
 servers.open: 'Öffnen'
 servers.empty.title: 'Keine Server'
 servers.empty.message: 'Noch kein Server-Gesundheitsmonitor meldet sich hier.'
+servers.truncated: 'Nur die ersten %max% Server werden angezeigt: Im Bereich gibt es mehr. Schränken Sie Mandanten oder Filter ein.'
 servers.never: 'Nie'
 servers.col.name: 'Server'
 servers.col.status: 'Status'

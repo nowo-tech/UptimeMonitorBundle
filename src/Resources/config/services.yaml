@@ -47,6 +47,7 @@ services:
             - '../../Query/LatestSample.php'
             - '../../Servers/ServerRow.php'
             - '../../Servers/ServersCriteria.php'
+            - '../../Servers/ServersResult.php'
             - '../../Query/MonitorCounts.php'
             - '../../Query/MonitorListCriteria.php'
             - '../../Query/MonitorListSort.php'

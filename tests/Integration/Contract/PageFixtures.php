@@ -136,9 +136,11 @@ final class PageFixtures
                 attributes: ['data-testid' => 'uptime-servers'],
                 sorting: new SortRequest('cpu', 'desc', ['name' => 'asc', 'status' => 'asc', 'last_push' => 'desc', 'cpu' => 'desc', 'memory' => 'desc', 'load' => 'desc', 'disk' => 'desc']),
             ),
-            'servers_now'   => (new DateTimeImmutable('2026-12-01 12:00:00'))->getTimestamp(),
-            'servers_total' => count($rows),
-            'page_sections' => ['before' => [], 'after' => $empty ? [] : [['template' => 'host/_section.html.twig', 'context' => ['note' => 'Shared with Ana']]]],
+            'servers_now'       => (new DateTimeImmutable('2026-12-01 12:00:00'))->getTimestamp(),
+            'servers_total'     => count($rows),
+            'servers_truncated' => !$empty,
+            'servers_max'       => 500,
+            'page_sections'     => ['before' => [], 'after' => $empty ? [] : [['template' => 'host/_section.html.twig', 'context' => ['note' => 'Shared with Ana']]]],
         ] + self::shared();
     }
 

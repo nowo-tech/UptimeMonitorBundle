@@ -39,13 +39,13 @@ final class ServersFilterFormType extends AbstractUptimeFormType
                 'label'       => 'servers.filter.status',
                 'required'    => false,
                 'placeholder' => 'servers.filter.any',
-                'choices'     => self::choices(ServerStatus::cases(), 'servers.status.'),
+                'choices'     => $this->choices(ServerStatus::cases(), 'servers.status.'),
             ])
             ->add('breach', ChoiceType::class, [
                 'label'       => 'servers.filter.breach',
                 'required'    => false,
                 'placeholder' => 'servers.filter.any',
-                'choices'     => self::choices(ServersBreach::cases(), 'servers.breach.'),
+                'choices'     => $this->choices(ServersBreach::cases(), 'servers.breach.'),
             ]);
     }
 
@@ -75,7 +75,7 @@ final class ServersFilterFormType extends AbstractUptimeFormType
      *
      * @return array<string, string> translation key => value
      */
-    private static function choices(array $cases, string $prefix): array
+    private function choices(array $cases, string $prefix): array
     {
         $choices = [];
         foreach ($cases as $case) {

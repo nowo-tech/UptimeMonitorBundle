@@ -39,7 +39,8 @@ against the thresholds, sortable and filterable, *no data* first, each linking t
 - **FR-SERVERS-006** Worker mode (REQ-RUNTIME-003): `ServersOverview` is `final readonly`, reads the viewer from the token
   storage on each call and keeps nothing; the controller keeps no request state.
 - **FR-SERVERS-007** `UptimePageEvent` is dispatched for the page `servers` (empty tenant slug): header actions and sections.
-- **FR-SERVERS-008** Demo data: `nowo:uptime:seed-demo --servers` creates two server health monitors with a synthetic history.
+- **FR-SERVERS-008** Demo data: `nowo:uptime:seed-demo --servers` creates two server health monitors with a synthetic history; seed-demo refuses `prod` without `--force-prod`.
+- **FR-SERVERS-009** At most `MAX_SERVERS` (500) monitors are read (one more is read to know): the access check runs on what was read, a cut is reported (`ServersResult::$truncated`, a visible notice); metrics are the monitor's last push, the latest check only as a fallback.
 
 ## Acceptance
 

@@ -21,6 +21,7 @@ use Nowo\UptimeMonitorBundle\Servers\ServerRow;
 use Nowo\UptimeMonitorBundle\Servers\ServersBreach;
 use Nowo\UptimeMonitorBundle\Servers\ServersCriteria;
 use Nowo\UptimeMonitorBundle\Servers\ServersOverview;
+use Nowo\UptimeMonitorBundle\Servers\ServersResult;
 use Nowo\UptimeMonitorBundle\Servers\ServersSort;
 use Nowo\UptimeMonitorBundle\Servers\ServerStatus;
 use Nowo\UptimeMonitorBundle\Tests\Support\IdAndMonitorAwareChecker;
@@ -44,6 +45,7 @@ use function str_repeat;
  */
 #[CoversClass(ServersOverview::class)]
 #[CoversClass(ServersCriteria::class)]
+#[CoversClass(ServersResult::class)]
 #[CoversClass(ServerRow::class)]
 #[CoversClass(LatestSample::class)]
 final class ServersOverviewTest extends TestCase
@@ -93,7 +95,7 @@ final class ServersOverviewTest extends TestCase
         }
         $monitor->setLastKnownStatus($known)->setPaused($paused);
         $this->monitors[] = $monitor;
-        if ($sample !== null || $latest !== null) {
+        if ($sample !== null || $latest instanceof CheckStatus) {
             $this->latest[$id] = new LatestSample(new DateTimeImmutable('2026-12-01 ' . ($pushedAt ?? '11:00:00')), $latest ?? $known ?? CheckStatus::Up, $sample);
         }
     }
@@ -166,7 +168,7 @@ final class ServersOverviewTest extends TestCase
     public function testOnlyValidDistinctSlugsAreRead(): void
     {
         $monitors = $this->createMock(MonitorRepository::class);
-        $monitors->expects(self::once())->method('findPushByTenantSlugs')->with(['main', 'acme'], ServersOverview::MAX_SERVERS)->willReturn([]);
+        $monitors->expects(self::once())->method('findPushByTenantSlugs')->with(['main', 'acme'], ServersOverview::MAX_SERVERS + 1)->willReturn([]);
         $checks = $this->createMock(CheckResultRepository::class);
         $checks->expects(self::never())->method('findLatestSamplesByMonitorIds');
 
@@ -353,5 +355,63 @@ final class ServersOverviewTest extends TestCase
         $row = $this->overview()->servers(new ServersCriteria(name: 'web-10'))[0];
         self::assertSame(['value' => 10.0, 'level' => 'ok'], $row->metrics['cpu'], 'the last accepted push, until a check carries it');
         self::assertSame(ServerStatus::Up, $row->status, 'the monitor keeps its own last status');
+    }
+
+    public function testThePushSampleOfTheMonitorWinsAndTheLatestCheckIsTheFallback(): void
+    {
+        // The check carries an older sample than the last accepted push (the monitor page reads the push).
+        $this->latest[1] = new LatestSample(new DateTimeImmutable('2026-12-01 11:00:00'), CheckStatus::Up, ['cpu_pct' => 97.0]);
+        $row             = $this->overview()->servers(new ServersCriteria(name: 'web-10'))[0];
+        self::assertSame(['value' => 10.0, 'level' => 'ok'], $row->metrics['cpu']);
+
+        // Without a push sample the latest check's sample is used.
+        $this->monitors[0]->recordPush(new DateTimeImmutable('2026-12-01 11:59:30'), []);
+        $row = $this->overview()->servers(new ServersCriteria(name: 'web-10'))[0];
+        self::assertSame(['value' => 97.0, 'level' => 'critical'], $row->metrics['cpu']);
+    }
+
+    public function testTheScopeIsReadOneBeyondTheCapAndTheCutIsReported(): void
+    {
+        $many = [];
+        for ($i = 1; $i <= ServersOverview::MAX_SERVERS + 1; ++$i) {
+            $monitor = new Monitor($this->main, 'srv-' . $i, MonitorType::Push, 'push');
+            (new ReflectionProperty($monitor, 'id'))->setValue($monitor, 1000 + $i);
+            $many[] = $monitor;
+        }
+        $monitors = $this->createMock(MonitorRepository::class);
+        $monitors->expects(self::once())->method('findPushByTenantSlugs')->with(['main', 'acme'], ServersOverview::MAX_SERVERS + 1)->willReturn($many);
+
+        $result = $this->overview(monitors: $monitors)->overview(new ServersCriteria());
+        self::assertTrue($result->truncated);
+        self::assertCount(ServersOverview::MAX_SERVERS, $result->rows);
+
+        $this->latest = [];
+        self::assertFalse($this->overview()->overview(new ServersCriteria())->truncated);
+        self::assertFalse($this->overview([])->overview(new ServersCriteria())->truncated);
+    }
+
+    public function testTheCapIsReportedWhenNothingReadIsVisible(): void
+    {
+        $many = [];
+        for ($i = 1; $i <= ServersOverview::MAX_SERVERS + 1; ++$i) {
+            $many[] = new Monitor($this->main, 'srv-' . $i, MonitorType::Push, 'push');
+        }
+        $monitors = $this->createStub(MonitorRepository::class);
+        $monitors->method('findPushByTenantSlugs')->willReturn($many);
+        $deny = $this->createStub(UptimeMonitorAccessCheckerInterface::class);
+        $deny->method('canAccessDashboard')->willReturn(false);
+
+        $result = $this->overview(checker: $deny, monitors: $monitors)->overview(new ServersCriteria());
+        self::assertSame([], $result->rows);
+        self::assertTrue($result->truncated);
+    }
+
+    public function testADiskThatReportsOnlyInodesFillsTheDiskCell(): void
+    {
+        $this->monitors[0]->recordPush(new DateTimeImmutable('2026-12-01 11:59:30'), ['cpu_pct' => 10.0, 'disks' => [['mount' => '/srv', 'inodes_pct' => 99.0]]]);
+        $row = $this->overview()->servers(new ServersCriteria(name: 'web-10'))[0];
+        self::assertSame(['value' => 99.0, 'level' => 'critical'], $row->metrics['disk'], 'the inode use stands in for the missing used space');
+        self::assertSame('/srv', $row->diskMount);
+        self::assertContains('disk', $row->breached);
     }
 }

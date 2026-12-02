@@ -467,6 +467,7 @@ servers.intro: 'Stato dei server che inviano le loro metriche, rispetto alle lor
 servers.open: 'Apri'
 servers.empty.title: 'Nessun server'
 servers.empty.message: 'Nessun monitor di salute del server riporta ancora qui.'
+servers.truncated: 'Sono elencati solo i primi %max% server: ce ne sono altri nell''ambito. Riduci i tenant o i filtri.'
 servers.never: 'Mai'
 servers.col.name: 'Server'
 servers.col.status: 'Stato'

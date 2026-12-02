@@ -69,4 +69,22 @@ final class SeedDemoCommandTest extends TestCase
         $plain->execute(['--tenant' => 'acme']);
         self::assertStringNotContainsString('Server health monitors', $plain->getDisplay());
     }
+
+    public function testItRefusesInProdUnlessForced(): void
+    {
+        $tenantRepo = $this->createStub(TenantRepository::class);
+        $tenantRepo->method('findOneBySlug')->willReturn(new Tenant('acme', 'Acme'));
+        $monitorRepo = $this->createStub(MonitorRepository::class);
+        $monitorRepo->method('findOneBy')->willReturn(null);
+        $em = $this->createMock(EntityManagerInterface::class);
+        $em->expects(self::atLeastOnce())->method('persist');
+
+        $command = new SeedDemoCommand(new DemoSeedService($em, $tenantRepo, $monitorRepo), $this->pollingSyncDispatcher(), 'prod');
+        $tester  = new CommandTester($command);
+
+        self::assertSame(1, $tester->execute(['--tenant' => 'acme', '--fresh' => true, '--servers' => true]));
+        self::assertStringContainsString('Refusing to seed demo data in the prod environment', $tester->getDisplay());
+
+        self::assertSame(0, $tester->execute(['--tenant' => 'acme', '--force-prod' => true]));
+    }
 }

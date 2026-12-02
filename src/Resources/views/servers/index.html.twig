@@ -3,7 +3,7 @@
   ServersController::index(): header servers.title with the actions of UptimePageEvent `servers`; filters = the
   ServersFilterFormType view; columns name, status, last_push, cpu, memory, swap, load, disk; rows = list<Servers\ServerRow>
   of the current page; per-row action "Open" (the monitor page); EmptyState servers.empty.*), servers_now (clock
-  timestamp for the relative last-push time), servers_total, page_sections (UptimePageEvent: before / after).
+  timestamp for the relative last-push time), servers_total, servers_truncated / servers_max (the scope held more servers than the overview reads), page_sections (UptimePageEvent: before / after).
   Overridable blocks (a thin `{% extends %}` page, `web_ui.templates.servers`):
     nowo_ui_page_header          UiKit's page header: title and the actions (the bundle's plus the ones listeners add to
                                  UptimePageEvent `servers`)
@@ -81,6 +81,9 @@
 {% endblock %}
 
 {% block nowo_ui_list_after %}
+    {% if servers_truncated|default(false) %}
+        <p class="uptime-servers-truncated {{ nowo_ui_class('muted', page.bundle) }}" role="status" data-testid="uptime-servers-truncated">{{ 'servers.truncated'|trans({'%max%': servers_max}) }}</p>
+    {% endif %}
     {% for section in page_sections.after|default([]) %}
         {{ include(section.template, section.context) }}
     {% endfor %}

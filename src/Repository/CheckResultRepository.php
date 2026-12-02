@@ -99,8 +99,8 @@ class CheckResultRepository extends ServiceEntityRepository
         $rows = $this->getEntityManager()->createQueryBuilder()
             ->select('IDENTITY(c.monitor) AS monitorId', 'c.checkedAt AS checkedAt', 'c.status AS status', 'c.metadata AS metadata')
             ->from(CheckResult::class, 'c')
-            ->andWhere('IDENTITY(c.monitor) IN (:ids)')
-            ->andWhere('c.id = (SELECT MAX(c2.id) FROM ' . CheckResult::class . ' c2 WHERE c2.monitor = c.monitor)')
+            // Uncorrelated: one grouped MAX(id) pass over the (monitor_id, id) index; a correlated subquery runs once per row.
+            ->andWhere('c.id IN (SELECT MAX(c2.id) FROM ' . CheckResult::class . ' c2 WHERE IDENTITY(c2.monitor) IN (:ids) GROUP BY c2.monitor)')
             ->setParameter('ids', $ids)
             ->getQuery()
             ->getArrayResult();

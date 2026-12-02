@@ -467,6 +467,7 @@ servers.intro: 'Santé des serveurs qui envoient leurs métriques, par rapport �
 servers.open: 'Ouvrir'
 servers.empty.title: 'Aucun serveur'
 servers.empty.message: 'Aucun moniteur de santé de serveur ne rapporte encore ici.'
+servers.truncated: 'Seuls les %max% premiers serveurs sont listés : il y en a davantage dans le périmètre. Réduisez les tenants ou les filtres.'
 servers.never: 'Jamais'
 servers.col.name: 'Serveur'
 servers.col.status: 'Statut'

@@ -125,7 +125,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
   (the latest check of every monitor id in one query, scalars only) and `MonitorRepository::findPushByTenantSlugs()`.
 - Index `idx_uptime_check_monitor_id` on `uptime_check_result (monitor_id, id)` for the latest-check query; the SQL is in
   [UPGRADING](UPGRADING.md#to-1410).
-- `nowo:uptime:seed-demo --servers` seeds two server health monitors with a synthetic history for demos and e2e.
+- `nowo:uptime:seed-demo --servers` seeds two server health monitors with a synthetic history for demos and e2e. `seed-demo` now refuses to run when `kernel.environment` is `prod` unless `--force-prod` is passed.
+- The overview reads at most 500 monitors of the scope and says so (`ServersResult::$truncated`, `servers.truncated` in the seven locales) instead of cutting silently; its metrics are the monitor's last push (the monitor page's sample), the latest check's only without one; the latest-check query is an uncorrelated grouped `MAX(id)` (one pass, no per-row subquery).
 
 ### Changed
 

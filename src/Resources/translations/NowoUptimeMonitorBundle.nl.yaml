@@ -467,6 +467,7 @@ servers.intro: 'Gezondheid van de servers die hun metrics sturen, afgezet tegen 
 servers.open: 'Openen'
 servers.empty.title: 'Geen servers'
 servers.empty.message: 'Nog geen servergezondheidsmonitor meldt zich hier.'
+servers.truncated: 'Alleen de eerste %max% servers worden getoond: er zijn er meer binnen bereik. Beperk de tenants of de filters.'
 servers.never: 'Nooit'
 servers.col.name: 'Server'
 servers.col.status: 'Status'

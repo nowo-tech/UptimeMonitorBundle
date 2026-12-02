@@ -24,13 +24,16 @@ use stdClass;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
+use Symfony\Component\Security\Core\Authentication\Token\TokenInterface;
 
 use function array_fill_keys;
 use function array_filter;
 use function array_map;
 use function array_search;
+use function array_slice;
 use function array_unique;
 use function array_values;
+use function count;
 use function in_array;
 use function is_object;
 use function is_string;
@@ -83,32 +86,44 @@ final readonly class ServersOverview
     }
 
     /**
-     * The servers the viewer may see, filtered and sorted.
+     * The servers the viewer may see, filtered and sorted ({@see self::overview()} without the truncation flag).
      *
      * @return list<ServerRow>
      */
     public function servers(ServersCriteria $criteria): array
     {
+        return $this->overview($criteria)->rows;
+    }
+
+    /**
+     * The servers the viewer may see, filtered and sorted, and whether the scope held more than
+     * {@see self::MAX_SERVERS} monitors (the monitors are read up to one more than that; the access check runs on what is
+     * read, then the cut).
+     */
+    public function overview(ServersCriteria $criteria): ServersResult
+    {
         $token = $this->tokenStorage?->getToken();
-        if (!$this->allowUnauthenticated && $token === null) {
-            return [];
+        if (!$this->allowUnauthenticated && !$token instanceof TokenInterface) {
+            return new ServersResult([]);
         }
         $user    = $token?->getUser();
         $user    = is_object($user) ? $user : new stdClass();
         $tenants = $this->tenants($token?->getUserIdentifier() ?? '');
         if ($tenants === []) {
-            return [];
+            return new ServersResult([]);
         }
 
-        $decided  = [];
-        $monitors = array_values(array_filter(
-            $this->monitors->findPushByTenantSlugs($tenants, self::MAX_SERVERS),
+        $read      = $this->monitors->findPushByTenantSlugs($tenants, self::MAX_SERVERS + 1);
+        $truncated = count($read) > self::MAX_SERVERS;
+        $decided   = [];
+        $monitors  = array_slice(array_values(array_filter(
+            $read,
             function (Monitor $monitor) use ($tenants, $user, &$decided): bool {
                 return in_array($monitor->getTenant()->getSlug(), $tenants, true) && $this->canSee($monitor, $user, $decided);
             },
-        ));
+        )), 0, self::MAX_SERVERS);
         if ($monitors === []) {
-            return [];
+            return new ServersResult([], $truncated);
         }
 
         $latest = $this->checks->findLatestSamplesByMonitorIds(array_map(static fn (Monitor $monitor): int => (int) $monitor->getId(), $monitors));
@@ -122,7 +137,7 @@ final readonly class ServersOverview
         }
         usort($rows, fn (ServerRow $a, ServerRow $b): int => $this->compare($a, $b, $criteria));
 
-        return $rows;
+        return new ServersResult($rows, $truncated);
     }
 
     /**
@@ -165,9 +180,10 @@ final readonly class ServersOverview
     private function row(Monitor $monitor, ?LatestSample $latest, DateTimeImmutable $now): ServerRow
     {
         $last  = $monitor->getPushLastAt();
-        $stale = $last === null || $now->getTimestamp() - $last->getTimestamp() > $monitor->getIntervalSeconds() + PushCheckRunner::graceSeconds($monitor);
-        // The latest check's sample; right after a push the check that judges it may not have run yet (or a silence was the last check).
-        $gauges = $stale ? null : $this->series->gaugesOf($latest->metadata ?? $monitor->getPushSample(), PushThresholds::fromConfig($monitor->getConfig()));
+        $stale = !$last instanceof DateTimeImmutable || $now->getTimestamp() - $last->getTimestamp() > $monitor->getIntervalSeconds() + PushCheckRunner::graceSeconds($monitor);
+        // The monitor's last accepted push: the sample the monitor page reads; the latest check's sample only without one.
+        $sample = $monitor->getPushSample();
+        $gauges = $stale ? null : $this->series->gaugesOf($sample === null || $sample === [] ? $latest?->metadata : $sample, PushThresholds::fromConfig($monitor->getConfig()));
 
         $metrics = array_fill_keys(ServerRow::METRICS, null);
         foreach ($gauges['metrics'] ?? [] as $metric) {
@@ -181,8 +197,10 @@ final readonly class ServersOverview
                 $breach[] = 'disk';
             }
             $rank = self::RANK[$disk['level']];
-            if ($disk['used'] !== null && ($busiest === null || [$rank, $disk['used']] > [$busiest[0], $busiest[1]])) {
-                $busiest = [$rank, $disk['used'], $disk['level'], $disk['mount']];
+            // A disk that reports only inodes still counts: its value is then the inode use.
+            $used = $disk['used'] ?? $disk['inodes'];
+            if ($used !== null && ($busiest === null || [$rank, $used] > [$busiest[0], $busiest[1]])) {
+                $busiest = [$rank, $used, $disk['level'], $disk['mount']];
             }
         }
         if ($busiest !== null) {
@@ -224,10 +242,10 @@ final readonly class ServersOverview
 
     private function matches(ServerRow $row, ServersCriteria $criteria): bool
     {
-        if ($criteria->status !== null && $row->status !== $criteria->status) {
+        if ($criteria->status instanceof ServerStatus && $row->status !== $criteria->status) {
             return false;
         }
-        if ($criteria->breach !== null && !($criteria->breach === ServersBreach::Any ? $row->isBreached() : in_array($criteria->breach->value, $row->breached, true))) {
+        if ($criteria->breach instanceof ServersBreach && !($criteria->breach === ServersBreach::Any ? $row->isBreached() : in_array($criteria->breach->value, $row->breached, true))) {
             return false;
         }
 

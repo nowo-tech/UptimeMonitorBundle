@@ -79,7 +79,8 @@ final class ServersController extends AbstractController
             descending: $sort->direction === SortRequest::DESC,
         );
 
-        $servers = $this->overview->servers($criteria);
+        $result  = $this->overview->overview($criteria);
+        $servers = $result->rows;
         $perPage = $this->perPage();
         $pager   = Pagination::fromTotal(count($servers), $request->query->getInt('page', 1), $perPage, [$perPage], variant: Pagination::VARIANT_COMPACT);
 
@@ -102,10 +103,12 @@ final class ServersController extends AbstractController
         );
 
         $response = $this->render($this->pages->template('servers', '@NowoUptimeMonitorBundle/servers/index.html.twig'), $this->pages->context([
-            'page'          => $page,
-            'servers_now'   => $this->clock->now()->getTimestamp(),
-            'servers_total' => count($servers),
-            'page_sections' => ['before' => $pageEvent->getSections('before'), 'after' => $pageEvent->getSections('after')],
+            'page'              => $page,
+            'servers_now'       => $this->clock->now()->getTimestamp(),
+            'servers_total'     => count($servers),
+            'servers_truncated' => $result->truncated,
+            'servers_max'       => ServersOverview::MAX_SERVERS,
+            'page_sections'     => ['before' => $pageEvent->getSections('before'), 'after' => $pageEvent->getSections('after')],
         ]));
         // Per-viewer data: never cached by a shared cache.
         // @igor-ignore - HTTP handler delegates to services; no controller worker state.

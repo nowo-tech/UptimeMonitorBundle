@@ -101,6 +101,8 @@ final class ServersControllerTest extends TestCase
     {
         self::assertSame(['web-3', 'web-1', 'web-2'], $this->names($this->controller()));
         self::assertSame(3, $this->renderedContext['servers_total']);
+        self::assertFalse($this->renderedContext['servers_truncated']);
+        self::assertSame(500, $this->renderedContext['servers_max']);
         self::assertSame((new DateTimeImmutable('2026-12-01 12:00:00'))->getTimestamp(), $this->renderedContext['servers_now']);
         self::assertSame(['before' => [], 'after' => []], $this->renderedContext['page_sections']);
         $page = $this->renderedContext['page'];

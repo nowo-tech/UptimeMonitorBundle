@@ -6,6 +6,8 @@ namespace Nowo\UptimeMonitorBundle\Tests\Integration\Servers;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
+use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
+use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Nowo\UptimeMonitorBundle\Entity\CheckResult;
@@ -35,10 +37,13 @@ use Symfony\Component\Security\Core\User\InMemoryUser;
 use function array_keys;
 use function array_map;
 use function count;
+use function implode;
 use function intval;
+use function preg_match_all;
 use function range;
 use function simplexml_load_file;
 use function sprintf;
+use function strtoupper;
 
 /**
  * The servers overview over a real schema (SQLite by default; MySQL, MariaDB and PostgreSQL with
@@ -227,12 +232,54 @@ final class ServersOverviewDbTest extends TestCase
             $rows = $this->overview([sprintf('fleet-%d', $size)])->servers(new ServersCriteria());
 
             self::assertCount($size, $rows);
-            self::assertSame(90.0, $rows[0]->metrics['cpu']['value'] ?? null, 'the latest sample of each');
+            self::assertSame(10.0, $rows[0]->metrics['cpu']['value'] ?? null, 'the last accepted push of the monitor');
             $counts[$size] = $this->statements();
         }
 
         self::assertSame($counts[5], $counts[50], 'same statements for 5 and for 50 servers');
         self::assertSame(2, $counts[50], 'the monitors with their tenants, and the latest check of every one');
+    }
+
+    public function testTheLatestCheckQueryHasNoPerRowSubquery(): void
+    {
+        $tenant = new Tenant('plan', 'Plan');
+        $this->em->persist($tenant);
+        $monitors = $this->servers($tenant, ['p1', 'p2', 'p3']);
+        $this->em->flush();
+        // A sizeable history (each monitor 3,000 checks) bulk inserted: the query must stay one grouped pass.
+        $connection = $this->em->getConnection();
+        $table      = $this->em->getClassMetadata(CheckResult::class)->getTableName();
+        $connection->beginTransaction();
+        foreach ($monitors as $monitor) {
+            for ($i = 0; $i < 3000; ++$i) {
+                $connection->insert($table, ['monitor_id' => $monitor->getId(), 'checked_at' => '2026-11-30 10:00:00', 'status' => 'up', 'latency_ms' => 0]);
+            }
+        }
+        $connection->commit();
+        $this->em->clear();
+
+        $this->log->statements = [];
+        $latest                = $this->checks->findLatestSamplesByMonitorIds(array_map(static fn (Monitor $m): int => (int) $m->getId(), $monitors));
+        self::assertCount(3, $latest);
+        self::assertSame(1, $this->statements());
+        $sql = implode("\n", $this->log->statements);
+        self::assertSame(1, preg_match_all('/\bSELECT\b/i', $sql) - 1, 'the outer query and one subquery');
+        self::assertMatchesRegularExpression('/\bIN\s*\(\s*SELECT\s+MAX\(/i', $sql);
+        self::assertDoesNotMatchRegularExpression('/WHERE[^()]*\w+\.monitor_id\s*=\s*\w+\.monitor_id/i', $sql, 'the subquery is not correlated with the outer row');
+
+        // EXPLAIN guard: the engine's own plan has no per-row (correlated / dependent) subquery.
+        $ids      = array_map(static fn (Monitor $m): int => (int) $m->getId(), $monitors);
+        $platform = $connection->getDatabasePlatform();
+        if ($platform instanceof SQLitePlatform) {
+            $plan = implode("\n", array_map(static fn (array $row): string => (string) ($row['detail'] ?? ''), $connection->fetchAllAssociative('EXPLAIN QUERY PLAN ' . $sql, $ids)));
+            self::assertStringNotContainsStringIgnoringCase('CORRELATED', $plan, $plan);
+        } elseif ($platform instanceof PostgreSQLPlatform) {
+            $plan = implode("\n", $connection->fetchFirstColumn('EXPLAIN ' . $sql, $ids));
+            self::assertStringNotContainsString('SubPlan', $plan, $plan);
+        } else {
+            $types = array_map(static fn (array $row): string => strtoupper((string) ($row['select_type'] ?? '')), $connection->fetchAllAssociative('EXPLAIN ' . $sql, $ids));
+            self::assertNotContains('DEPENDENT SUBQUERY', $types, implode(', ', $types));
+        }
     }
 
     public function testTheLatestCheckIsReadFromTheMonitorIdIndex(): void
