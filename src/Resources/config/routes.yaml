@@ -3,6 +3,12 @@ nowo_uptime_monitor_tenants:
     type: attribute
     prefix: '%nowo_uptime_monitor.dashboard.path%'
 
+# Servers overview (since 1.41): before the dashboard, whose /{tenantSlug} would match a one-segment path.
+nowo_uptime_monitor_servers:
+    resource: '../../Controller/ServersController.php'
+    type: attribute
+    prefix: '%nowo_uptime_monitor.dashboard.path%'
+
 nowo_uptime_monitor_dashboard:
     resource: '../../Controller/DashboardController.php'
     type: attribute

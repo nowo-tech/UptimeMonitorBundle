@@ -43,6 +43,10 @@ services:
             - '../../Search/MonitorSearchUrl.php'
             # 1.35: read models of the monitor query (value objects) and the opt-in shares (defined by the extension)
             - '../../Query/LatestCheckView.php'
+            # 1.41: servers overview value objects (the service is Servers/ServersOverview.php)
+            - '../../Query/LatestSample.php'
+            - '../../Servers/ServerRow.php'
+            - '../../Servers/ServersCriteria.php'
             - '../../Query/MonitorCounts.php'
             - '../../Query/MonitorListCriteria.php'
             - '../../Query/MonitorListSort.php'
@@ -228,6 +232,12 @@ services:
             $tokenStorage: '@?security.token_storage'
             $allowUnauthenticated: '%nowo_uptime_monitor.security.allow_unauthenticated%'
             $eventDispatcher: '@?event_dispatcher'
+
+    # 1.41: the tenant resolver ($resolver) is set by the extension (web_ui.servers.tenant_resolver).
+    Nowo\UptimeMonitorBundle\Servers\ServersOverview:
+        arguments:
+            $tokenStorage: '@?security.token_storage'
+            $allowUnauthenticated: '%nowo_uptime_monitor.security.allow_unauthenticated%'
 
     Nowo\UptimeMonitorBundle\Security\MonitorReadScope:
         arguments:

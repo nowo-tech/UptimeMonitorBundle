@@ -15,6 +15,7 @@ use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 #[ORM\Entity]
 #[ORM\Table(name: 'uptime_check_result')]
 #[ORM\Index(name: 'idx_uptime_check_monitor_checked', columns: ['monitor_id', 'checked_at'])]
+#[ORM\Index(name: 'idx_uptime_check_monitor_id', columns: ['monitor_id', 'id'])]
 class CheckResult
 {
     #[ORM\Id]

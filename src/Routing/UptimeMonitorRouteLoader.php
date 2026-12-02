@@ -6,6 +6,7 @@ namespace Nowo\UptimeMonitorBundle\Routing;
 
 use Nowo\UptimeMonitorBundle\Controller\DashboardController;
 use Nowo\UptimeMonitorBundle\Controller\MonitorController;
+use Nowo\UptimeMonitorBundle\Controller\ServersController;
 use Nowo\UptimeMonitorBundle\Controller\SettingsController;
 use Nowo\UptimeMonitorBundle\Controller\SummaryController;
 use Nowo\UptimeMonitorBundle\Controller\TenantController;
@@ -15,6 +16,7 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Routing\Route;
 use Symfony\Component\Routing\RouteCollection;
 
+use function is_string;
 use function ltrim;
 use function preg_quote;
 use function rtrim;
@@ -53,7 +55,7 @@ final class UptimeMonitorRouteLoader extends Loader
     public const TENANT_PATH_ATTRIBUTE = '_nowo_uptime_tenant_path';
 
     /** Controllers of the admin UI, dropped when `web_ui.enabled` is false. */
-    public const ADMIN_CONTROLLERS = [DashboardController::class, MonitorController::class, SettingsController::class, SummaryController::class, TenantController::class];
+    public const ADMIN_CONTROLLERS = [DashboardController::class, MonitorController::class, ServersController::class, SettingsController::class, SummaryController::class, TenantController::class];
 
     /**
      * @param list<array{slug_prefix: string, path: string, name_prefix: string, slug_requirement: string|null}> $tenantPaths
@@ -81,6 +83,7 @@ final class UptimeMonitorRouteLoader extends Loader
     {
         /** @var RouteCollection $routes */
         $routes = $this->import('@UptimeMonitorBundle/Resources/config/routes.yaml');
+        $this->configureServers($routes);
         if (($this->webUi['enabled'] ?? true) === false) {
             foreach ($routes->all() as $name => $route) {
                 if (self::isAdminRoute($route)) {
@@ -100,6 +103,10 @@ final class UptimeMonitorRouteLoader extends Loader
         /** @var array<string, array{0: Route, 1: string}> $tenantRoutes */
         $tenantRoutes = [];
         foreach ($routes->all() as $name => $route) {
+            if ($name === ServersController::ROUTE && $this->serversPath() !== null) {
+                // `web_ui.servers.path` is a full path of its own: not a tenant route, never removed here.
+                continue;
+            }
             $path = $route->getPath();
             if (str_starts_with(ltrim($path, '/'), self::PATH_PARAMETER)) {
                 $tail = substr(ltrim($path, '/'), strlen(self::PATH_PARAMETER));
@@ -141,6 +148,48 @@ final class UptimeMonitorRouteLoader extends Loader
         }
 
         return $routes;
+    }
+
+    /**
+     * The servers overview route (since 1.41): removed with `web_ui.servers.enabled: false`, moved to
+     * `web_ui.servers.path` when set, and reachable under `web_ui.servers.route_name` too (an alias).
+     */
+    private function configureServers(RouteCollection $routes): void
+    {
+        $route = $routes->get(ServersController::ROUTE);
+        if ($route instanceof Route) {
+            $this->applyServers($routes, $route);
+        }
+    }
+
+    private function applyServers(RouteCollection $routes, Route $route): void
+    {
+        if (($this->webUi['servers']['enabled'] ?? true) === false) {
+            // @igor-ignore - Route collection built by this load() call at cache warm-up; not request state.
+            $routes->remove(ServersController::ROUTE);
+
+            return;
+        }
+        $path = $this->serversPath();
+        if ($path !== null) {
+            // @igor-ignore - Route collection built by this load() call at cache warm-up; not request state.
+            $route->setPath($path);
+        }
+        $name = $this->webUi['servers']['route_name'] ?? ServersController::ROUTE;
+        if (is_string($name) && $name !== '' && $name !== ServersController::ROUTE) {
+            // @igor-ignore - Route collection built by this load() call at cache warm-up; not request state.
+            $routes->addAlias($name, ServersController::ROUTE);
+        }
+    }
+
+    /**
+     * `web_ui.servers.path`, or null for the default path under the admin prefix.
+     */
+    private function serversPath(): ?string
+    {
+        $path = $this->webUi['servers']['path'] ?? null;
+
+        return is_string($path) && $path !== '' ? $path : null;
     }
 
     /**

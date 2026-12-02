@@ -30,6 +30,7 @@ use Nowo\UptimeMonitorBundle\Search\SearchKit\MonitorSearchDefinition;
 use Nowo\UptimeMonitorBundle\Security\AllowAllUptimeMonitorAccessChecker;
 use Nowo\UptimeMonitorBundle\Security\ConfigurableUptimeMonitorAccessChecker;
 use Nowo\UptimeMonitorBundle\Security\UptimeMonitorAccessCheckerInterface;
+use Nowo\UptimeMonitorBundle\Servers\ServersOverview;
 use Nowo\UptimeMonitorBundle\Tests\Unit\Support\FakeDoctrineExtension;
 use Nowo\UptimeMonitorBundle\Tests\Unit\Support\FakeFrameworkExtension;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
@@ -119,6 +120,22 @@ final class NowoUptimeMonitorExtensionTest extends TestCase
         (new UptimeMonitorExtension())->load([['audit' => ['enabled' => true, 'actor_resolver' => 'app.audit_actor']]], $custom);
         self::assertEquals(new Reference('app.audit_actor'), $custom->getDefinition(MonitorChangeRecorder::class)->getArgument('$actorResolver'));
         self::assertFalse($custom->hasDefinition(TokenStorageActorResolver::class));
+    }
+
+    public function testTheServersOverviewResolverIsTheConfiguredOneThenTheSearchOneThenTheRequestOne(): void
+    {
+        $load = function (array $config): ContainerBuilder {
+            $container = $this->containerWithSecurityBundle();
+            (new UptimeMonitorExtension())->load([$config], $container);
+
+            return $container;
+        };
+        $argument = static fn (ContainerBuilder $container): mixed => $container->getDefinition(ServersOverview::class)->getArgument('$resolver');
+
+        self::assertEquals(new Reference(RequestMonitorSearchTenantResolver::class), $argument($load([])));
+        self::assertEquals(new Reference('app.search_tenants'), $argument($load(['search_kit' => ['tenant_resolver' => 'app.search_tenants']])));
+        self::assertEquals(new Reference('app.servers_tenants'), $argument($load(['search_kit' => ['tenant_resolver' => 'app.search_tenants'], 'web_ui' => ['servers' => ['tenant_resolver' => 'app.servers_tenants']]])));
+        self::assertEquals(new Reference(RequestMonitorSearchTenantResolver::class), $argument($load(['web_ui' => ['servers' => ['tenant_resolver' => '']]])), 'an empty id is none');
     }
 
     public function testSearchKitDefinitionIsOffWhenDisabled(): void

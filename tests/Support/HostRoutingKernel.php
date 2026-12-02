@@ -8,6 +8,7 @@ use Doctrine\Bundle\DoctrineBundle\DependencyInjection\Configuration as Doctrine
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Nowo\FormKitBundle\NowoFormKitBundle;
 use Nowo\UiKitBundle\NowoUiKitBundle;
+use Nowo\UptimeMonitorBundle\Routing\UptimeMonitorRouteLoader;
 use Nowo\UptimeMonitorBundle\UptimeMonitorBundle;
 use Psr\Log\NullLogger;
 use Symfony\Bundle\FrameworkBundle\FrameworkBundle;
@@ -130,7 +131,10 @@ final class HostRoutingKernel extends Kernel
     {
         $routes->import('routing.controllers');
         if ($this->importBundleRoutes) {
-            $routes->import('@UptimeMonitorBundle/Resources/config/routes.yaml');
+            // `web_ui.servers` is applied by the route loader (type nowo_uptime_monitor); the plain import skips it.
+            isset($this->webUi['servers'])
+                ? $routes->import('.', UptimeMonitorRouteLoader::TYPE)
+                : $routes->import('@UptimeMonitorBundle/Resources/config/routes.yaml');
         }
     }
 }

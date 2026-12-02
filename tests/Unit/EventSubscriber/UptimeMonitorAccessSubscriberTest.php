@@ -9,6 +9,7 @@ use Nowo\UptimeMonitorBundle\Controller\Api\HistoryApiController;
 use Nowo\UptimeMonitorBundle\Controller\Api\StatusApiController;
 use Nowo\UptimeMonitorBundle\Controller\DashboardController;
 use Nowo\UptimeMonitorBundle\Controller\MonitorController;
+use Nowo\UptimeMonitorBundle\Controller\ServersController;
 use Nowo\UptimeMonitorBundle\Controller\SettingsController;
 use Nowo\UptimeMonitorBundle\Controller\StatusPageController;
 use Nowo\UptimeMonitorBundle\Controller\SummaryController;
@@ -47,6 +48,28 @@ final class UptimeMonitorAccessSubscriberTest extends TestCase
         ]);
 
         $subscriber->onKernelController($event);
+    }
+
+    public function testTheServersPageIsDecidedByTheDashboardPermissionAndFollowsTheAdminUiSwitch(): void
+    {
+        $servers = $this->instanceWithoutConstructor(ServersController::class);
+
+        $allowed = $this->createMock(TenantAwareUptimeMonitorAccessCheckerInterface::class);
+        $allowed->expects(self::once())->method('canAccessDashboard')->willReturn(true);
+        $allowed->expects(self::never())->method('canAccessTenant');
+        (new UptimeMonitorAccessSubscriber($allowed, false))->onKernelController($this->controllerEvent([$servers, 'index']));
+
+        $denied = $this->createStub(UptimeMonitorAccessCheckerInterface::class);
+        $denied->method('canAccessDashboard')->willReturn(false);
+        try {
+            (new UptimeMonitorAccessSubscriber($denied, false))->onKernelController($this->controllerEvent([$servers, 'index']));
+            self::fail('the servers page is refused without the dashboard permission');
+        } catch (AccessDeniedException) {
+            self::addToAssertionCount(1);
+        }
+
+        $this->expectException(NotFoundHttpException::class);
+        (new UptimeMonitorAccessSubscriber($allowed, false, null, false))->onKernelController($this->controllerEvent([$servers, 'index']));
     }
 
     public function testDisabledWebUiAnswersNotFoundForAdminPagesButNotForApis(): void

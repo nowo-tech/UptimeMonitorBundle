@@ -14,6 +14,11 @@ use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Enum\MonitorType;
 use SortDirection;
 
+use function array_filter;
+use function array_values;
+use function in_array;
+use function max;
+
 /**
  * @extends ServiceEntityRepository<Monitor>
  */
@@ -83,6 +88,38 @@ class MonitorRepository extends ServiceEntityRepository implements MonitorReposi
             ->getResult();
 
         return $monitors;
+    }
+
+    /**
+     * The push (server health) monitors of these tenants with their tenant, in ONE query, oldest first (since 1.41).
+     * The caller names the tenants by slug; a slug that matches only under a case- or accent-insensitive collation is
+     * dropped after the read (byte for byte), and an empty slug list reads nothing.
+     *
+     * @param list<string> $tenantSlugs Tenant slugs
+     * @param int $limit Most monitors read (at least 1)
+     *
+     * @return list<Monitor>
+     */
+    public function findPushByTenantSlugs(array $tenantSlugs, int $limit = 500): array
+    {
+        if ($tenantSlugs === []) {
+            return [];
+        }
+
+        /** @var list<Monitor> $monitors */
+        $monitors = $this->createQueryBuilder('m')
+            ->addSelect('t')
+            ->innerJoin('m.tenant', 't')
+            ->andWhere('t.slug IN (:slugs)')
+            ->andWhere('m.type = :type')
+            ->setParameter('slugs', $tenantSlugs)
+            ->setParameter('type', MonitorType::Push)
+            ->orderBy('m.id', SortDirection::Ascending)
+            ->setMaxResults(max(1, $limit))
+            ->getQuery()
+            ->getResult();
+
+        return array_values(array_filter($monitors, static fn (Monitor $monitor): bool => in_array($monitor->getTenant()->getSlug(), $tenantSlugs, true)));
     }
 
     /**

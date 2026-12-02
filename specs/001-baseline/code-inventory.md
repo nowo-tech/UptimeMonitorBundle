@@ -498,6 +498,24 @@ Since 1.35 — Beacon spec 225 T005a (see [`006-cross-tenant-ports-and-shares/sp
 | `Chart/ChartSeriesFormatter.php` | Chart-ready history series | FR-PORT-005 |
 | `Twig/ChartSeriesExtension.php` | `nowo_uptime_chart_series()` | FR-PORT-005 |
 
+## Servers overview
+
+Since 1.41 — Beacon request 2026-11-30 (see [`008-servers-overview/spec.md`](../008-servers-overview/spec.md)).
+
+| Source file | Spec section | Requirement IDs |
+| --- | --- | --- |
+| `Controller/ServersController.php` | Servers overview page (`nowo_uptime_servers`) | FR-SERVERS-001, FR-SERVERS-005, FR-SERVERS-007 |
+| `Servers/ServersOverview.php` | Scope, access, status, levels, filters and order (two queries) | FR-SERVERS-002, FR-SERVERS-003, FR-SERVERS-004, FR-SERVERS-006 |
+| `Servers/ServersCriteria.php` | Whitelisted filters and sort | FR-SERVERS-005 |
+| `Servers/ServerRow.php` | One server read model | FR-SERVERS-002 |
+| `Servers/ServerStatus.php` | Status enum (no data first) | FR-SERVERS-002 |
+| `Servers/ServersBreach.php` | Threshold filter enum | FR-SERVERS-005 |
+| `Servers/ServersSort.php` | Sort key whitelist | FR-SERVERS-005 |
+| `Query/LatestSample.php` | Latest check with its sample | FR-SERVERS-004 |
+| `Form/ServersFilterFormType.php` | GET filter form (name, status, breach) | FR-SERVERS-005 |
+| `Resources/views/servers/index.html.twig` | UiKit list page | FR-SERVERS-001 |
+| `Resources/assets/scss/_servers.scss` | Level marks and layout of the servers page | FR-SERVERS-001 |
+
 ## Coverage summary
 
 | Category | Files | Mapped |
@@ -532,6 +550,7 @@ Since 1.35 — Beacon spec 225 T005a (see [`006-cross-tenant-ports-and-shares/sp
 | SearchKit provider | 12 | 12 |
 | Monitor change audit | 16 | 16 |
 | Cross-tenant ports and shares | 24 | 24 |
-| **Total production sources** | **332** | **332** |
+| Servers overview | 11 | 11 |
+| **Total production sources** | **343** | **343** |
 
 Audit: `find src -type f ! -path '*/assets/dist/*' ! -name '*.test.ts' | wc -l` → **227** (2026-11-04; co-located `*.test.ts` excluded). `make check-spec-inventory` (run by `make release-check`) checks every row, stale rows and this total.

@@ -13,6 +13,7 @@ bundle every interval. The bundle judges the numbers against the monitor's thres
 - [Thresholds and status](#thresholds-and-status)
 - [Configuration](#configuration)
 - [The monitor page](#the-monitor-page)
+- [The servers overview](#the-servers-overview)
 - [Monitors as code](#monitors-as-code)
 
 ## How it works
@@ -192,6 +193,15 @@ A push monitor's page shows a **Server health** view:
 - charts of usage (CPU, memory, swap), load per core and each disk over 1 h, 6 h, 24 h or 7 days (`?range=`).
 
 The charts read the stored checks, so they follow `retention.detail_days`.
+
+## The servers overview
+
+Since **1.41.0**. One page (`nowo_uptime_servers`) lists every server of the viewer's tenants: status (**no data** when
+nothing was pushed within interval + `push_grace_seconds`), last push, CPU, memory, swap, load per core and the most
+pressured disk, each with the level it has on the monitor page (same code, the monitor's own thresholds), filterable by name,
+status and threshold breached, sortable, a link to each monitor. It reads the latest stored check of every server in one query,
+so it follows `retention.detail_days` too: a server whose checks were purged shows no values until its next push is judged.
+See [USAGE](USAGE.md#servers-overview-141) and [CONFIGURATION](CONFIGURATION.md) (`web_ui.servers`).
 
 ## Monitors as code
 

@@ -6,8 +6,10 @@ namespace Nowo\UptimeMonitorBundle\Service;
 
 use Doctrine\ORM\EntityManagerInterface;
 use Nowo\UptimeMonitorBundle\Audit\MonitorChangeSource;
+use Nowo\UptimeMonitorBundle\Entity\CheckResult;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Entity\Tenant;
+use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 use Nowo\UptimeMonitorBundle\Enum\MonitorType;
 use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
 use Nowo\UptimeMonitorBundle\Repository\TenantRepository;
@@ -18,6 +20,9 @@ use Symfony\Component\Clock\NativeClock;
 use function array_filter;
 use function array_values;
 use function count;
+use function round;
+use function sin;
+use function sprintf;
 
 /**
  * Seeds demo tenants with one project group and local HTTP probe monitors.
@@ -28,6 +33,9 @@ final readonly class DemoSeedService
     private const DEMO_PROBE_BASE_URL = 'http://php';
 
     private const DEMO_GROUP_KEY = 'demo';
+
+    /** Minutes of synthetic history of a demo server, one check a minute (since 1.41). */
+    private const SERVER_HISTORY_MINUTES = 60;
 
     /**
      * Creates the demo seeder.
@@ -128,6 +136,66 @@ final readonly class DemoSeedService
         $this->runner()->run(static fn (): mixed => null);
 
         return ['tenant' => $tenant, 'monitors_created' => $created];
+    }
+
+    /**
+     * Seeds two server health (push) monitors with a synthetic history of an hour, for the servers overview in demos and
+     * e2e (since 1.41): `demo_server_web` (healthy) and `demo_server_db` (memory and disk at warning). Idempotent: an
+     * existing demo server only gets a fresh push, its history is not doubled.
+     *
+     * @return array{tenant: Tenant, monitors_created: int}
+     */
+    public function seedServers(string $tenantSlug = 'main', string $tenantName = 'Main'): array
+    {
+        $tenant = $this->tenantRepository->findOneBySlug($tenantSlug);
+        if (!$tenant instanceof Tenant) {
+            $tenant = new Tenant($tenantSlug, $tenantName);
+            $this->entityManager->persist($tenant);
+        }
+
+        $now     = $this->clock->now();
+        $created = 0;
+        foreach ([
+            ['demo_server_web', 20.0, 40.0, 1.0, 35.0, CheckStatus::Up],
+            ['demo_server_db', 55.0, 92.0, 2.4, 88.0, CheckStatus::Degraded],
+        ] as [$name, $cpu, $memory, $load, $disk, $status]) {
+            $monitor = $this->monitorRepository->findOneBy(['tenant' => $tenant, 'name' => $name, 'type' => MonitorType::Push]);
+            $isNew   = !$monitor instanceof Monitor;
+            if (!$monitor instanceof Monitor) {
+                $monitor = new Monitor($tenant, $name, MonitorType::Push, '');
+                $monitor->setIntervalSeconds(60)->setNextCheckAt($now);
+                $this->entityManager->persist($monitor);
+                ++$created;
+            }
+            $monitor->recordPush($now, $this->serverSample($cpu, $memory, $load, $disk, 0))->setLastKnownStatus($status);
+            for ($minute = $isNew ? self::SERVER_HISTORY_MINUTES : 0; $minute > 0; --$minute) {
+                $this->entityManager->persist(new CheckResult($monitor, $status, 0, null, sprintf('Demo sample %d min ago', $minute), $this->serverSample($cpu, $memory, $load, $disk, $minute), $now->modify(sprintf('-%d minutes', $minute))));
+            }
+        }
+
+        $this->runner()->run(static fn (): mixed => null);
+
+        return ['tenant' => $tenant, 'monitors_created' => $created];
+    }
+
+    /**
+     * A deterministic sample: the base values with a slow wave on CPU and load (no randomness: stable screenshots).
+     *
+     * @return array<string, mixed>
+     */
+    private function serverSample(float $cpu, float $memory, float $load, float $disk, int $minutesAgo): array
+    {
+        $wave = sin($minutesAgo / 6);
+
+        return [
+            'cpu_pct'   => round($cpu + 10 * $wave, 1),
+            'mem_pct'   => $memory,
+            'swap_pct'  => 2.0,
+            'load5'     => round($load + 0.4 * $wave, 2),
+            'cpu_count' => 2,
+            'uptime_s'  => 864000,
+            'disks'     => [['mount' => '/', 'used_pct' => $disk, 'inodes_pct' => 12.0]],
+        ];
     }
 
     private function removeAllMonitors(string $tenantSlug): int

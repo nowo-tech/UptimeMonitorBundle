@@ -39,6 +39,13 @@ final class TranslationCatalogueTest extends TestCase
      */
     private const ALLOWED_IDENTICAL = [
         'de' => [
+            'servers.breach.cpu',
+            'servers.col.cpu',
+            'servers.col.name',
+            'servers.col.status',
+            'servers.col.swap',
+            'servers.filter.name',
+            'servers.filter.status',
             'app.title',
             'dashboard.live',
             'dashboard.table.monitor',
@@ -95,6 +102,9 @@ final class TranslationCatalogueTest extends TestCase
             'tenant.col.slug',
         ],
         'es' => [
+            'servers.breach.cpu',
+            'servers.col.cpu',
+            'servers.col.swap',
             'app.title',
             'dashboard.table.monitor',
             'dashboard.title',
@@ -141,6 +151,9 @@ final class TranslationCatalogueTest extends TestCase
             'tenant.col.slug',
         ],
         'fr' => [
+            'servers.breach.cpu',
+            'servers.col.cpu',
+            'servers.col.swap',
             'app.title',
             'dashboard.table.actions',
             'dashboard.title',
@@ -193,6 +206,10 @@ final class TranslationCatalogueTest extends TestCase
             'tenant.col.slug',
         ],
         'it' => [
+            'servers.breach.cpu',
+            'servers.col.cpu',
+            'servers.col.name',
+            'servers.col.swap',
             'app.title',
             'dashboard.live',
             'dashboard.table.monitor',
@@ -239,6 +256,13 @@ final class TranslationCatalogueTest extends TestCase
             'tenant.col.slug',
         ],
         'nl' => [
+            'servers.breach.cpu',
+            'servers.col.cpu',
+            'servers.col.name',
+            'servers.col.status',
+            'servers.col.swap',
+            'servers.filter.status',
+            'servers.title',
             'app.title',
             'dashboard.live',
             'dashboard.table.monitor',
@@ -294,6 +318,9 @@ final class TranslationCatalogueTest extends TestCase
             'tenant.col.slug',
         ],
         'pt' => [
+            'servers.breach.cpu',
+            'servers.col.cpu',
+            'servers.col.swap',
             'app.title',
             'dashboard.table.monitor',
             'dashboard.title',
@@ -349,6 +376,7 @@ final class TranslationCatalogueTest extends TestCase
             'settings.section.reverse_proxy',
         ],
         'pt' => [
+            'servers.col.load',
             'dashboard.filtered_by_monitor',
             'dashboard.status_page',
             'flash.monitor.deleted',

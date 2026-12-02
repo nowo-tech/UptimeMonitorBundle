@@ -5,13 +5,19 @@ declare(strict_types=1);
 namespace Nowo\UptimeMonitorBundle\Repository;
 
 use DateTimeImmutable;
+use DateTimeInterface;
 use Doctrine\Bundle\DoctrineBundle\Repository\ServiceEntityRepository;
 use Doctrine\Persistence\ManagerRegistry;
 use Nowo\UptimeMonitorBundle\Entity\CheckResult;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
+use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
+use Nowo\UptimeMonitorBundle\Query\LatestSample;
 use SortDirection;
 
+use function array_filter;
+use function array_values;
 use function count;
+use function is_array;
 
 /**
  * @extends ServiceEntityRepository<CheckResult>
@@ -67,6 +73,47 @@ class CheckResultRepository extends ServiceEntityRepository
             $monitorId = $result->getMonitor()->getId();
             if ($monitorId !== null && !isset($latest[$monitorId])) {
                 $latest[$monitorId] = $result;
+            }
+        }
+
+        return $latest;
+    }
+
+    /**
+     * The latest check of each of these monitors, in ONE query whatever the number of ids (since 1.41): the row with
+     * the highest id of the monitor (`MAX(id)` over the `(monitor_id, id)` index; ids grow with time, and the same SQL
+     * runs on SQLite, MySQL, MariaDB and PostgreSQL). Scalars only: no entity is loaded or managed.
+     *
+     * @param list<int> $monitorIds Monitor ids (invalid ids are dropped; an empty list reads nothing)
+     *
+     * @return array<int, LatestSample> keyed by monitor id; a monitor without a check is absent
+     */
+    public function findLatestSamplesByMonitorIds(array $monitorIds): array
+    {
+        $ids = array_values(array_filter($monitorIds, static fn (int $id): bool => $id > 0));
+        if ($ids === []) {
+            return [];
+        }
+
+        /** @var list<array<string, mixed>> $rows */
+        $rows = $this->getEntityManager()->createQueryBuilder()
+            ->select('IDENTITY(c.monitor) AS monitorId', 'c.checkedAt AS checkedAt', 'c.status AS status', 'c.metadata AS metadata')
+            ->from(CheckResult::class, 'c')
+            ->andWhere('IDENTITY(c.monitor) IN (:ids)')
+            ->andWhere('c.id = (SELECT MAX(c2.id) FROM ' . CheckResult::class . ' c2 WHERE c2.monitor = c.monitor)')
+            ->setParameter('ids', $ids)
+            ->getQuery()
+            ->getArrayResult();
+
+        $latest = [];
+        foreach ($rows as $row) {
+            $status   = $row['status'] ?? null;
+            $at       = $row['checkedAt'] ?? null;
+            $metadata = $row['metadata'] ?? null;
+            $status   = $status instanceof CheckStatus ? $status : CheckStatus::tryFrom((string) $status);
+            $at       = $at instanceof DateTimeInterface ? DateTimeImmutable::createFromInterface($at) : new DateTimeImmutable((string) $at);
+            if ($status instanceof CheckStatus) {
+                $latest[(int) $row['monitorId']] = new LatestSample($at, $status, is_array($metadata) && $metadata !== [] ? $metadata : null);
             }
         }
 

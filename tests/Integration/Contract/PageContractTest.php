@@ -110,6 +110,8 @@ final class PageContractTest extends PageContractTestCase
         $templates = [
             'tenants'                       => 'tenant/index.html.twig',
             'tenants (empty)'               => 'tenant/index.html.twig',
+            'servers'                       => 'servers/index.html.twig',
+            'servers (empty)'               => 'servers/index.html.twig',
             'new tenant'                    => 'tenant/form.html.twig',
             'dashboard'                     => 'dashboard/index.html.twig',
             'dashboard (empty)'             => 'dashboard/index.html.twig',
@@ -151,6 +153,8 @@ final class PageContractTest extends PageContractTestCase
         return match ($name) {
             'tenants'                       => PageFixtures::tenantIndex(),
             'tenants (empty)'               => PageFixtures::tenantIndex(true),
+            'servers'                       => PageFixtures::servers(),
+            'servers (empty)'               => PageFixtures::servers(true),
             'new tenant'                    => PageFixtures::tenantForm(),
             'dashboard'                     => PageFixtures::dashboard(),
             'dashboard (empty)'             => PageFixtures::dashboard(true),

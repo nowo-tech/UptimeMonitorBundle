@@ -104,6 +104,29 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Servers overview** (`nowo_uptime_servers`, default path `<dashboard path>/tenants/servers`, enabled by default,
+  `web_ui.servers`): one row per server health (push) monitor of the viewer's tenants, with its status (up, degraded,
+  down, paused, or *no data* when nothing was pushed within interval + grace), last push (relative), CPU %, memory %, swap %,
+  load per core and the most pressured disk %, each with its level (ok, warning, critical) against the monitor's own
+  thresholds, and a link to the monitor. Filters (name, status, threshold breached: any, cpu, memory, disk) and sort
+  (name, status, last push, cpu, memory, load, disk) are server-side and whitelisted; the default order is no data, down,
+  breached, then by name; paging by `web_ui.servers.per_page` (else `web_ui.per_page`). A UiKit list page (cards on
+  phones, UiKit tokens for the levels), template id `servers` in `web_ui.templates`, header actions and sections through
+  `UptimePageEvent` (page `servers`), the labels in the seven locales.
+  Scope, deny by default: the tenants come from `web_ui.servers.tenant_resolver` (a service implementing
+  `MonitorSearchTenantsResolverInterface`; else `search_kit.tenant_resolver`; else the request's tenant or
+  `multi_tenant.default_tenant`); no tenant is an empty list, never every monitor; every monitor is then decided by the
+  access checker as the monitor list decides it. `web_ui.servers.{enabled,path,route_name,per_page}` configure the route.
+- `Servers\ServersOverview` (the read model: two queries whatever the number of servers), `Servers\ServersCriteria`,
+  `Servers\ServerRow` and the enums `ServerStatus`, `ServersBreach`, `ServersSort`; `PushMetricsSeries::gaugesOf()` (the
+  levels of any sample and limits: the monitor page and the overview share them); `CheckResultRepository::findLatestSamplesByMonitorIds()`
+  (the latest check of every monitor id in one query, scalars only) and `MonitorRepository::findPushByTenantSlugs()`.
+- Index `idx_uptime_check_monitor_id` on `uptime_check_result (monitor_id, id)` for the latest-check query; the SQL is in
+  [UPGRADING](UPGRADING.md#to-1410).
+- `nowo:uptime:seed-demo --servers` seeds two server health monitors with a synthetic history for demos and e2e.
+
 ### Changed
 
 - Demo: Symfony 8.2.

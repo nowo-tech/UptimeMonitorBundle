@@ -84,6 +84,12 @@ nowo_uptime_monitor:
                 actions_layout: toolbar    # toolbar | split (UiKit icon buttons, primary, "more" menu)
                 status: false              # live status badge next to the title (UiKit page_status)
                 icons: {}                  # { edit|pause|resume|delete|push_token|push_revoke: icon name }
+        servers:               # since 1.41: the servers overview of the push (server health) monitors
+            enabled: true      # false: the route nowo_uptime_servers does not exist
+            path: null         # full URL path (no {tenantSlug}); null = <path_prefix>/tenants/servers (not served when path_prefix holds {tenantSlug})
+            route_name: nowo_uptime_servers   # another name is an alias of it
+            tenant_resolver: null   # service id of a Search\MonitorSearchTenantsResolverInterface; null = search_kit.tenant_resolver, else the request tenant / multi_tenant.default_tenant
+            per_page: null     # null = web_ui.per_page
         per_page: 20           # check log (monitor page) and latest checks (table dashboard) rows per page
         back_links: true       # since 1.14.2: false drops the "← Dashboard" link (the host's own tabs lead back)
     limits:                    # since 1.12: New monitor disabled with the reason, the form refuses beyond them

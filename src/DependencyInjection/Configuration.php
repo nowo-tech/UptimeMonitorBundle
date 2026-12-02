@@ -74,6 +74,7 @@ final class Configuration implements ConfigurationInterface
         'settings_about',
         'tenant_index',
         'tenant_form',
+        'servers',
         'status',
         'summary',
     ];
@@ -661,6 +662,7 @@ final class Configuration implements ConfigurationInterface
         $this->addWebUiDashboardSection($webUi);
         $this->addWebUiSettingsSection($webUi);
         $this->addWebUiMonitorShowSection($webUi);
+        $this->addWebUiServersSection($webUi);
 
         $webUi
             ->children()
@@ -711,6 +713,53 @@ final class Configuration implements ConfigurationInterface
                             ->values(['header', 'hidden'])
                             ->defaultValue('header')
                             ->info('1.22: header (default): New monitor is a page header action (when listed in actions); hidden: never in the header (also not when disabled at the monitor limit), the host places its own opener (any element with data-uptime-open="new-monitor") and reads the uptime_new_monitor template variable (url, label, disabled, reason). The empty-state button stays.')
+                        ->end()
+                    ->end()
+                ->end()
+            ->end();
+    }
+
+    /**
+     * Adds the `web_ui.servers` page section (since 1.41).
+     */
+    private function addWebUiServersSection(ArrayNodeDefinition $webUi): void
+    {
+        $webUi
+            ->children()
+                ->arrayNode('servers')
+                    ->addDefaultsIfNotSet()
+                    ->info('Since 1.41: the servers overview, one row per server health (push) monitor of the tenants the tenant resolver gives, with status, last push and metrics against the thresholds (route nowo_uptime_servers).')
+                    ->children()
+                        ->booleanNode('enabled')
+                            ->defaultTrue()
+                            ->info('false: the page is not registered (the route does not exist). It also needs web_ui.enabled.')
+                        ->end()
+                        ->scalarNode('path')
+                            ->defaultNull()
+                            ->info('Full URL path of the page (no {tenantSlug}); null = <web_ui.path_prefix>/tenants/servers, which is not served when the path prefix holds {tenantSlug} (set this path then).')
+                            ->validate()
+                                ->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || preg_match('#^/[A-Za-z0-9._~\-/]*$#', $v) !== 1))
+                                ->thenInvalid('web_ui.servers.path must be a URL path starting with "/" (letters, digits, "-", "_", ".", "~" and "/"; no placeholders): %s.')
+                            ->end()
+                        ->end()
+                        ->scalarNode('route_name')
+                            ->defaultValue('nowo_uptime_servers')
+                            ->cannotBeEmpty()
+                            ->info('Route name of the page: the default nowo_uptime_servers always exists, another name is registered as an alias of it.')
+                            ->validate()
+                                ->ifTrue(static fn (mixed $v): bool => !is_string($v) || preg_match('/^[A-Za-z][A-Za-z0-9_.]*$/', $v) !== 1)
+                                ->thenInvalid('web_ui.servers.route_name must be a route name (letters, digits, "_" and "."): %s.')
+                            ->end()
+                        ->end()
+                        ->scalarNode('tenant_resolver')
+                            ->defaultNull()
+                            ->info('Service id of the host\'s tenant resolver (MonitorSearchTenantsResolverInterface, or the single-tenant MonitorSearchTenantResolverInterface): the tenants whose servers the viewer sees. null = search_kit.tenant_resolver when set, else the tenant of the request / multi_tenant.default_tenant. No tenant: an empty list, never every monitor.')
+                        ->end()
+                        ->integerNode('per_page')
+                            ->defaultNull()
+                            ->min(5)
+                            ->max(200)
+                            ->info('Servers per page; null = web_ui.per_page.')
                         ->end()
                     ->end()
                 ->end()

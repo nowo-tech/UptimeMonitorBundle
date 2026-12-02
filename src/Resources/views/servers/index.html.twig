@@ -1,0 +1,87 @@
+{#
+  Servers overview (since 1.41, REQ-UI-003): UiKit list scaffold. Variables: page (View\ListPage from
+  ServersController::index(): header servers.title with the actions of UptimePageEvent `servers`; filters = the
+  ServersFilterFormType view; columns name, status, last_push, cpu, memory, swap, load, disk; rows = list<Servers\ServerRow>
+  of the current page; per-row action "Open" (the monitor page); EmptyState servers.empty.*), servers_now (clock
+  timestamp for the relative last-push time), servers_total, page_sections (UptimePageEvent: before / after).
+  Overridable blocks (a thin `{% extends %}` page, `web_ui.templates.servers`):
+    nowo_ui_page_header          UiKit's page header: title and the actions (the bundle's plus the ones listeners add to
+                                 UptimePageEvent `servers`)
+    nowo_ui_list_head            the header cells (UiKit: one sortable cell per column)
+    nowo_ui_list_row             the row cells; its nested block uptime_servers_row_cells holds the bundle's cells
+    nowo_ui_list_after           the "after" sections of UptimePageEvent
+  The row actions column (Open: the monitor page) is the one of the UiKit list: ListPage::rowActions, rendered by the
+  `row_actions` partial, which a host themes once for every list.
+  The levels (ok | warn | critical) are those of the monitor page (PushMetricsSeries): colours come from the UiKit tokens
+  through the bundle stylesheet; the level is also written (visually hidden) and marked with a symbol, never colour only.
+  Phones: the UiKit list turns the table into labelled cards (every data cell carries its data-label).
+#}
+{% extends '@NowoUiKit/page/list.html.twig' %}
+{% trans_default_domain 'NowoUptimeMonitorBundle' %}
+
+{% macro ago(seconds) %}
+    {%- if seconds < 60 -%}{{ 'servers.ago.seconds'|trans({'%count%': max(0, seconds)}, 'NowoUptimeMonitorBundle') }}
+    {%- elseif seconds < 3600 -%}{{ 'servers.ago.minutes'|trans({'%count%': (seconds / 60)|round(0, 'floor')}, 'NowoUptimeMonitorBundle') }}
+    {%- elseif seconds < 86400 -%}{{ 'servers.ago.hours'|trans({'%count%': (seconds / 3600)|round(0, 'floor')}, 'NowoUptimeMonitorBundle') }}
+    {%- else -%}{{ 'servers.ago.days'|trans({'%count%': (seconds / 86400)|round(0, 'floor')}, 'NowoUptimeMonitorBundle') }}
+    {%- endif -%}
+{% endmacro %}
+
+{% block nowo_ui_head %}
+    {{ parent() }}
+    {{ include('@NowoUptimeMonitorBundle/_robots.html.twig') }}
+{% endblock %}
+
+{% block nowo_ui_styles %}
+    {{ parent() }}
+    {{ include('@NowoUptimeMonitorBundle/_stylesheets.html.twig') }}
+{% endblock %}
+
+{% block nowo_ui_list_filters %}
+    {% for section in page_sections.before|default([]) %}
+        {{ include(section.template, section.context) }}
+    {% endfor %}
+    {{ parent() }}
+{% endblock %}
+
+{% block nowo_ui_list_row %}
+    {% set _b = page.bundle %}
+    {% set _cell = nowo_ui_class('table_cell', _b) %}
+    {% set _badge = {up: 'badge_success', down: 'badge_danger', degraded: 'badge_warning', no_data: 'badge_neutral', paused: 'badge_neutral'} %}
+    {% block uptime_servers_row_cells %}
+        {% import _self as servers %}
+        <td class="{{ _cell }}" data-label="{{ 'servers.col.name'|trans }}" data-nowo-ui-phone="primary">
+            <a class="uptime-server-name" href="{{ path('nowo_uptime_monitor_show', {tenantSlug: row.tenantSlug, id: row.id}) }}" data-testid="uptime-server-link">{{ row.name }}</a>
+            <span class="uptime-server-tenant {{ nowo_ui_class('muted', _b) }}">{{ row.tenantName }}</span>
+        </td>
+        <td class="{{ _cell }}" data-label="{{ 'servers.col.status'|trans }}">
+            <span class="{{ nowo_ui_class(_badge[row.status.value], _b) }}" data-testid="uptime-server-status" data-status="{{ row.status.value }}">{{ ('servers.status.' ~ row.status.value)|trans }}</span>
+        </td>
+        <td class="{{ _cell }}" data-label="{{ 'servers.col.last_push'|trans }}" data-nowo-ui-priority="2">
+            {% if row.lastPushAt %}
+                <time datetime="{{ row.lastPushAt|date('c') }}" title="{{ row.lastPushAt|date('Y-m-d H:i:s') }}" data-testid="uptime-server-last-push">{{ servers.ago(servers_now - row.lastPushAt.timestamp) }}</time>
+            {% else %}
+                <span class="{{ nowo_ui_class('muted', _b) }}" data-testid="uptime-server-last-push">{{ 'servers.never'|trans }}</span>
+            {% endif %}
+        </td>
+        {% for key in ['cpu', 'memory', 'swap', 'load', 'disk'] %}
+            {% set _metric = row.metrics[key] %}
+            <td class="{{ _cell }} nowo-ui-cell--end" data-label="{{ ('servers.col.' ~ key)|trans }}"{% if key == 'swap' %} data-nowo-ui-priority="3"{% elseif key == 'load' %} data-nowo-ui-priority="2"{% endif %}>
+                {% if _metric %}
+                    <span class="uptime-server-metric" data-level="{{ _metric.level }}" data-testid="uptime-server-{{ key }}"{% if key == 'disk' and row.diskMount %} title="{{ row.diskMount }}"{% endif %}>
+                        {{- key == 'load' ? _metric.value|number_format(2) : _metric.value|number_format(1) ~ ' %' -}}
+                        {%- if _metric.level != 'ok' %} <span class="visually-hidden">({{ ('servers.level.' ~ _metric.level)|trans }})</span>{% endif -%}
+                    </span>
+                {% else %}
+                    <span class="{{ nowo_ui_class('muted', _b) }}">—</span>
+                {% endif %}
+            </td>
+        {% endfor %}
+    {% endblock %}
+{% endblock %}
+
+{% block nowo_ui_list_after %}
+    {% for section in page_sections.after|default([]) %}
+        {{ include(section.template, section.context) }}
+    {% endfor %}
+{% endblock %}

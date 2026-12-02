@@ -91,11 +91,25 @@ final readonly class PushMetricsSeries
      */
     public function gauges(Monitor $monitor): ?array
     {
-        $sample = $monitor->getPushSample();
+        return $this->gaugesOf($monitor->getPushSample(), PushThresholds::of($monitor));
+    }
+
+    /**
+     * The gauges of any sample against any limits (since 1.41; {@see self::gauges()} is this for the monitor's own last
+     * sample): the one place the levels are computed, so the monitor page and the servers overview agree. Null without
+     * a sample.
+     *
+     * @param array<string, mixed>|null $sample A sample of {@see PushPayload::parse()} (a stored check's metadata)
+     * @param PushThresholds $thresholds The monitor's limits
+     *
+     * @return array{metrics: list<array{key: string, value: float, level: string}>, disks: list<array{mount: string, used: float|null, inodes: float|null, level: string}>, uptime_s: int|null, cpu_count: int|null}|null
+     */
+    public function gaugesOf(?array $sample, PushThresholds $thresholds): ?array
+    {
         if ($sample === null) {
             return null;
         }
-        $limits  = PushThresholds::of($monitor)->limits;
+        $limits  = $thresholds->limits;
         $metrics = [];
         foreach (['cpu' => $this->number($sample['cpu_pct'] ?? null), 'memory' => $this->number($sample['mem_pct'] ?? null), 'swap' => $this->number($sample['swap_pct'] ?? null), 'load' => $this->loadPerCore($sample)] as $key => $value) {
             if ($value !== null) {

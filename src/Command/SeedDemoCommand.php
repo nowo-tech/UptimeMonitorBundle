@@ -42,7 +42,8 @@ final class SeedDemoCommand extends Command
         $this
             ->addOption('tenant', 't', InputOption::VALUE_REQUIRED, 'Tenant slug', 'main')
             ->addOption('name', null, InputOption::VALUE_REQUIRED, 'Tenant display name', 'Main')
-            ->addOption('fresh', 'f', InputOption::VALUE_NONE, 'Remove all monitors for the tenant before seeding');
+            ->addOption('fresh', 'f', InputOption::VALUE_NONE, 'Remove all monitors for the tenant before seeding')
+            ->addOption('servers', null, InputOption::VALUE_NONE, 'Also seed two server health (push) monitors with a synthetic history (the servers overview)');
     }
 
     protected function execute(InputInterface $input, OutputInterface $output): int
@@ -67,6 +68,11 @@ final class SeedDemoCommand extends Command
                 $result['tenant']->getSlug(),
                 $result['monitors_created'],
             ));
+        }
+
+        if ((bool) $input->getOption('servers')) {
+            $servers = $this->demoSeedService->seedServers($slug, $name);
+            $io->success(sprintf('Server health monitors of "%s" ready (%d new): demo_server_web, demo_server_db.', $servers['tenant']->getSlug(), $servers['monitors_created']));
         }
 
         $this->dashboardSyncDispatcher->dispatchTenantRefresh($slug);

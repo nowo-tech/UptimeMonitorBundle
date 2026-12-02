@@ -4,15 +4,23 @@ declare(strict_types=1);
 
 namespace Nowo\UptimeMonitorBundle\Tests\Unit\Service;
 
+use DateTimeImmutable;
 use Doctrine\ORM\EntityManagerInterface;
+use Nowo\UptimeMonitorBundle\Entity\CheckResult;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Entity\Tenant;
+use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 use Nowo\UptimeMonitorBundle\Enum\MonitorType;
 use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
 use Nowo\UptimeMonitorBundle\Repository\TenantRepository;
 use Nowo\UptimeMonitorBundle\Service\DemoSeedService;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\Clock\MockClock;
+
+use function array_filter;
+use function array_map;
+use function array_values;
 
 #[CoversClass(DemoSeedService::class)]
 final class DemoSeedServiceTest extends TestCase
@@ -86,5 +94,50 @@ final class DemoSeedServiceTest extends TestCase
         $result  = $service->seed();
 
         self::assertSame(0, $result['monitors_created']);
+    }
+
+    public function testSeedServersCreatesTwoPushMonitorsWithAnHourOfHistory(): void
+    {
+        $tenantRepository = $this->createStub(TenantRepository::class);
+        $tenantRepository->method('findOneBySlug')->willReturn(null);
+        $monitorRepository = $this->createStub(MonitorRepository::class);
+        $monitorRepository->method('findOneBy')->willReturn(null);
+
+        $persisted     = [];
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->method('persist')->willReturnCallback(static function (object $entity) use (&$persisted): void {
+            $persisted[] = $entity;
+        });
+        $clock   = new MockClock(new DateTimeImmutable('2026-12-01 12:00:00'));
+        $service = new DemoSeedService($entityManager, $tenantRepository, $monitorRepository, $clock);
+
+        $result = $service->seedServers('main', 'Main');
+
+        self::assertSame(2, $result['monitors_created']);
+        self::assertSame('main', $result['tenant']->getSlug());
+        $monitors = array_values(array_filter($persisted, static fn (object $e): bool => $e instanceof Monitor));
+        $checks   = array_values(array_filter($persisted, static fn (object $e): bool => $e instanceof CheckResult));
+        self::assertSame(['demo_server_web', 'demo_server_db'], array_map(static fn (Monitor $m): string => $m->getName(), $monitors));
+        self::assertSame([MonitorType::Push, MonitorType::Push], array_map(static fn (Monitor $m): MonitorType => $m->getType(), $monitors));
+        self::assertCount(120, $checks, 'one check a minute for an hour, per server');
+        self::assertEquals(new DateTimeImmutable('2026-12-01 12:00:00'), $monitors[0]->getPushLastAt());
+        self::assertSame(CheckStatus::Up, $monitors[0]->getLastKnownStatus());
+        self::assertSame(CheckStatus::Degraded, $monitors[1]->getLastKnownStatus());
+        self::assertSame(92.0, $monitors[1]->getPushSample()['mem_pct'] ?? null);
+    }
+
+    public function testSeedServersIsIdempotent(): void
+    {
+        $tenant           = new Tenant('main', 'Main');
+        $tenantRepository = $this->createStub(TenantRepository::class);
+        $tenantRepository->method('findOneBySlug')->willReturn($tenant);
+        $monitorRepository = $this->createStub(MonitorRepository::class);
+        $monitorRepository->method('findOneBy')->willReturnCallback(static fn (array $criteria): Monitor => new Monitor($tenant, (string) $criteria['name'], MonitorType::Push, ''));
+
+        $entityManager = $this->createMock(EntityManagerInterface::class);
+        $entityManager->expects(self::never())->method('persist');
+        $service = new DemoSeedService($entityManager, $tenantRepository, $monitorRepository, new MockClock(new DateTimeImmutable('2026-12-01 12:00:00')));
+
+        self::assertSame(0, $service->seedServers()['monitors_created'], 'an existing server only gets a fresh push, no second history');
     }
 }

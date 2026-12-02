@@ -50,4 +50,23 @@ final class SeedDemoCommandTest extends TestCase
         self::assertSame(0, $tester->getStatusCode());
         self::assertStringContainsString('acme', $tester->getDisplay());
     }
+
+    public function testServersOptionAlsoSeedsTheServerHealthMonitors(): void
+    {
+        $tenant     = new Tenant('acme', 'Acme');
+        $tenantRepo = $this->createStub(TenantRepository::class);
+        $tenantRepo->method('findOneBySlug')->willReturn($tenant);
+        $monitorRepo = $this->createStub(MonitorRepository::class);
+        $monitorRepo->method('findOneBy')->willReturn(null);
+
+        $command = new SeedDemoCommand(new DemoSeedService($this->createMock(EntityManagerInterface::class), $tenantRepo, $monitorRepo), $this->pollingSyncDispatcher());
+        $tester  = new CommandTester($command);
+
+        $tester->execute(['--tenant' => 'acme', '--servers' => true]);
+        self::assertStringContainsString('Server health monitors of "acme" ready (2 new)', $tester->getDisplay());
+
+        $plain = new CommandTester($command);
+        $plain->execute(['--tenant' => 'acme']);
+        self::assertStringNotContainsString('Server health monitors', $plain->getDisplay());
+    }
 }

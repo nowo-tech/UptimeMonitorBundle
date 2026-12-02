@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Dashboard](#dashboard)
+- [Servers overview (1.41)](#servers-overview-141)
 - [Settings](#settings)
 - [Public status page](#public-status-page)
 - [REST API](#rest-api)
@@ -39,6 +40,50 @@ The dashboard polls `GET /api/uptime/{tenantSlug}/summary` every `dashboard.poll
 Use **Settings** in the toolbar or open `/uptime/{tenantSlug}/settings` for tenant-wide options (appearance, tags, backup, history retention). See [SETTINGS.md](SETTINGS.md).
 
 Status pill colours: the pill text uses the ink tokens `--uptime-up-ink`, `--uptime-down-ink`, `--uptime-degraded-ink` and `--uptime-unknown-ink` (WCAG AA 4.5:1 on the tinted pill in light and dark); the bar and fill colours stay `--uptime-up`, `--uptime-down`, ... A host can override any ink token. In the table dashboard the row *More actions* is UiKit's square kebab icon button.
+
+## Servers overview (1.41)
+
+One page for every server health (push) monitor of the viewer's tenants: `nowo_uptime_servers`, by default
+`<dashboard path>/tenants/servers` (`web_ui.servers.path` moves it, `web_ui.servers.enabled: false` removes it).
+
+| Column | Content |
+| --- | --- |
+| Server | Monitor name (links to the monitor page) and its tenant |
+| Status | `up`, `degraded`, `down`, `paused` or **no data** (nothing pushed within the monitor's interval + `push_grace_seconds`, or never) |
+| Last push | Relative time, the exact time in the tooltip |
+| CPU, Memory, Swap, Load / core, Disk | Value and level (`ok`, `warning`, `critical`) against the monitor's `push_thresholds`, computed by `PushMetricsSeries` like the monitor page. Disk is the most pressured disk (worst level, then fullest; inodes count). A *no data* server shows no values |
+
+Filters (query `q` = name contains, `status` = `no_data|down|degraded|up|paused`, `breach` = `any|cpu|memory|disk`) and sort
+(`sort` = `name|status|last_push|cpu|memory|load|disk`, `dir` = `asc|desc`) are whitelisted on the server: any other value
+filters or sorts nothing, and no request value reaches an `ORDER BY` (the list is ordered in PHP over the rows of the scope).
+The default order is *no data*, *down*, breached (or degraded), the rest, paused; then by name. `breach=any` is any metric at
+warning or critical. A server without a value for the sorted metric is always last.
+
+**Scope (deny by default).** The tenants are the keys of the host's tenant resolver, a service implementing
+`Search\MonitorSearchTenantsResolverInterface::resolveTenants(string $userIdentifier): list<string>`
+(`web_ui.servers.tenant_resolver`; else `search_kit.tenant_resolver`; else the tenant of the request, or
+`multi_tenant.default_tenant`). Keys that are not valid tenant slugs are dropped; **no tenant is an empty page, never every
+monitor**; a viewer without a security token sees nothing unless `security.allow_unauthenticated`. The page is allowed by the
+access checker's `canAccessDashboard()`, and every monitor is then decided as the monitor list decides it: a
+monitor-aware checker's `canViewMonitor()` / `canViewMonitorId()`, else a tenant-aware checker's `canAccessTenant()` (asked
+once per tenant), else `canAccessDashboard()`. At most `ServersOverview::MAX_SERVERS` (500) servers are read.
+
+**Queries.** Two per page, whatever the number of servers: the push monitors of the tenants with their tenant, and
+`CheckResultRepository::findLatestSamplesByMonitorIds()` (the latest check of every monitor id; `MAX(id)` per monitor over
+the `(monitor_id, id)` index, the same SQL on SQLite, MySQL, MariaDB and PostgreSQL). A host reads the same list in PHP:
+
+```php
+$rows = $overview->servers(new ServersCriteria(status: ServerStatus::Down, sort: ServersSort::Cpu, descending: true)); // list<ServerRow>
+```
+
+**Template.** `web_ui.templates.servers` (a thin `{% extends '@NowoUptimeMonitorBundle/servers/index.html.twig' %}`);
+blocks `nowo_ui_page_header`, `nowo_ui_list_head`, `nowo_ui_list_row` (with `uptime_servers_row_cells`) and
+`nowo_ui_list_after`; the row actions are the UiKit list's (`row_actions` partial). A listener of `UptimePageEvent` for the page
+`servers` adds header actions and sections. Levels use the UiKit tokens (`--nowo-ui-warning-text`, `--nowo-ui-danger`); on
+phones the UiKit list turns the table into labelled cards.
+
+**Demo data.** `bin/console nowo:uptime:seed-demo --servers` adds two server health monitors (`demo_server_web`,
+`demo_server_db`) with a synthetic history of an hour.
 
 ## Settings
 
@@ -101,7 +146,7 @@ under another parameter name stays visible, so put secrets in headers, basic aut
 | Command | Purpose |
 |---------|---------|
 | `nowo:uptime:sync-schema` | Create/update Doctrine tables (`--force` on empty DB) |
-| `nowo:uptime:seed-demo` | Seed default tenant + sample monitors |
+| `nowo:uptime:seed-demo` | Seed default tenant + sample monitors (`--servers`: also two server health monitors with a synthetic history, since 1.41) |
 | `nowo:uptime:run-due-checks` | Run checks that are due now |
 | `nowo:uptime:rollup` | Build hourly/daily aggregates from detail rows |
 | `nowo:uptime:purge-detail` | Purge old `CheckResult` rows per retention (keyset batches of `retention.purge_batch_size`) |

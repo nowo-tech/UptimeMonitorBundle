@@ -8,6 +8,7 @@ use Nowo\UptimeMonitorBundle\Form\BackupImportFormType;
 use Nowo\UptimeMonitorBundle\Form\CsrfActionFormType;
 use Nowo\UptimeMonitorBundle\Form\MonitorFormType;
 use Nowo\UptimeMonitorBundle\Form\MonitorSearchFormType;
+use Nowo\UptimeMonitorBundle\Form\ServersFilterFormType;
 use Nowo\UptimeMonitorBundle\Form\SettingsAppearanceFormType;
 use Nowo\UptimeMonitorBundle\Form\SettingsGeneralFormType;
 use Nowo\UptimeMonitorBundle\Form\SettingsHistoryFormType;
@@ -76,6 +77,7 @@ trait ControllerContainerTrait
             ->addType(FormKitTestSupport::withMerger(new CsrfActionFormType()))
             ->addType(FormKitTestSupport::withMerger(new BackupImportFormType()))
             ->addType(FormKitTestSupport::withMerger(new MonitorSearchFormType()))
+            ->addType(FormKitTestSupport::withMerger(new ServersFilterFormType()))
             ->getFormFactory();
 
         $container = new Container();
