@@ -152,6 +152,23 @@ composer update nowo-tech/uptime-monitor-bundle
 
 ## Unreleased
 
+### To 1.42.0 (unreleased)
+
+From **1.41.0**: no breaking change, no configuration, **no schema change**.
+
+```bash
+composer update nowo-tech/uptime-monitor-bundle
+```
+
+- With a monitor-aware access checker (`canViewMonitor()` / `canViewMonitorId()`), the servers overview now reads the
+  push monitors of the scope in keyset pages of 501 (`id > :last ORDER BY id`) until 500 are visible, the scope ends or
+  `ServersOverview::SCAN_PAGES` (5) pages are read: servers hidden at low ids no longer hide visible ones at higher ids,
+  and a cut by the scan cap shows the `servers.truncated` notice. Such a page can run up to five monitor queries instead
+  of one when the checker hides many monitors. Tenant-aware and dashboard-only checkers are unchanged.
+- New public `MonitorRepository::findPushPageByTenantSlugs(array $tenantSlugs, int $afterId, int $limit)`: the raw keyset
+  page (look-alike slugs are not dropped; re-check them byte for byte). A host that decorates or mocks `MonitorRepository`
+  for the overview with a monitor-aware checker needs the new method. No new index: the cursor is the primary key.
+
 ## To 1.41.0
 
 From **1.40.2**:

@@ -189,6 +189,31 @@ final class ServersOverviewDbTest extends TestCase
         self::assertSame([], $this->monitors->findPushByTenantSlugs(['gamma']));
     }
 
+    public function testAKeysetPageStartsAfterTheCursorInIdOrder(): void
+    {
+        $alpha = new Tenant('alpha', 'Alpha');
+        $beta  = new Tenant('beta', 'Beta');
+        $this->em->persist($alpha);
+        $this->em->persist($beta);
+        $this->servers($alpha, ['a-1', 'a-2']);
+        $this->servers($alpha, ['a-http'], push: false);
+        $this->servers($beta, ['b-1', 'b-2']);
+        $this->em->flush();
+        $this->em->clear();
+
+        $this->log->statements = [];
+        $first                 = $this->monitors->findPushPageByTenantSlugs(['alpha', 'beta'], 0, 2);
+        self::assertSame(1, $this->statements(), 'one query per page');
+        self::assertSame(['a-1', 'a-2'], array_map(static fn (Monitor $m): string => $m->getName(), $first));
+        $next = $this->monitors->findPushPageByTenantSlugs(['alpha', 'beta'], (int) $first[1]->getId(), 2);
+        self::assertSame(['b-1', 'b-2'], array_map(static fn (Monitor $m): string => $m->getName(), $next), 'ids above the cursor, push only');
+        self::assertSame([], $this->monitors->findPushPageByTenantSlugs(['alpha', 'beta'], (int) $next[1]->getId(), 2), 'past the last id: nothing');
+        self::assertCount(1, $this->monitors->findPushPageByTenantSlugs(['beta'], -5, 0), 'a negative cursor reads from the first, at least one row');
+        $this->log->statements = [];
+        self::assertSame([], $this->monitors->findPushPageByTenantSlugs([], 0, 10), 'no tenant: nothing, never every monitor');
+        self::assertSame(0, $this->statements());
+    }
+
     public function testTheOverviewListsOnlyTheTenantsOfTheResolver(): void
     {
         $alpha = new Tenant('alpha', 'Alpha');

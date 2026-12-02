@@ -200,7 +200,7 @@ final readonly class MonitorBackupService
         // assumed to have one.
         $checked = $this->eventDispatcher instanceof ListenerAwareDispatcherInterface
             ? $this->eventDispatcher->hasListeners(UptimeEvents::MONITOR_QUOTA_CHECK)
-            : $this->eventDispatcher !== null;
+            : $this->eventDispatcher instanceof EventDispatcherInterface;
 
         foreach ($rows as $row) {
             if (!is_array($row)) {

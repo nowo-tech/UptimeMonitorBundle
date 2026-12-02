@@ -102,6 +102,27 @@ class MonitorRepository extends ServiceEntityRepository implements MonitorReposi
      */
     public function findPushByTenantSlugs(array $tenantSlugs, int $limit = 500): array
     {
+        return array_values(array_filter(
+            $this->findPushPageByTenantSlugs($tenantSlugs, 0, $limit),
+            static fn (Monitor $monitor): bool => in_array($monitor->getTenant()->getSlug(), $tenantSlugs, true),
+        ));
+    }
+
+    /**
+     * One keyset page of the push monitors of these tenants with their tenant (since 1.42): `id > $afterId`, ordered by
+     * id, at most `$limit` rows, ONE query whatever the page (the primary key range, never an OFFSET). The rows are the
+     * database's answer as read, so the caller can move its cursor to the last id read: a slug that matches only under a
+     * case- or accent-insensitive collation is NOT dropped here, the caller re-checks it byte for byte
+     * (the servers overview does). An empty slug list reads nothing.
+     *
+     * @param list<string> $tenantSlugs Tenant slugs
+     * @param int $afterId Ids above this one only (0: from the first)
+     * @param int $limit Most monitors read (at least 1)
+     *
+     * @return list<Monitor>
+     */
+    public function findPushPageByTenantSlugs(array $tenantSlugs, int $afterId, int $limit): array
+    {
         if ($tenantSlugs === []) {
             return [];
         }
@@ -112,14 +133,16 @@ class MonitorRepository extends ServiceEntityRepository implements MonitorReposi
             ->innerJoin('m.tenant', 't')
             ->andWhere('t.slug IN (:slugs)')
             ->andWhere('m.type = :type')
+            ->andWhere('m.id > :afterId')
             ->setParameter('slugs', $tenantSlugs)
             ->setParameter('type', MonitorType::Push)
+            ->setParameter('afterId', max(0, $afterId), Types::INTEGER)
             ->orderBy('m.id', SortDirection::Ascending)
             ->setMaxResults(max(1, $limit))
             ->getQuery()
             ->getResult();
 
-        return array_values(array_filter($monitors, static fn (Monitor $monitor): bool => in_array($monitor->getTenant()->getSlug(), $tenantSlugs, true)));
+        return $monitors;
     }
 
     /**

@@ -505,7 +505,7 @@ Since 1.41 — Beacon request 2026-11-30 (see [`008-servers-overview/spec.md`](.
 | Source file | Spec section | Requirement IDs |
 | --- | --- | --- |
 | `Controller/ServersController.php` | Servers overview page (`nowo_uptime_servers`) | FR-SERVERS-001, FR-SERVERS-005, FR-SERVERS-007 |
-| `Servers/ServersOverview.php` | Scope, access, status, levels, filters and order (two queries) | FR-SERVERS-002, FR-SERVERS-003, FR-SERVERS-004, FR-SERVERS-006 |
+| `Servers/ServersOverview.php` | Scope, access, status, levels, filters and order (two queries; keyset pages for a monitor-aware checker) | FR-SERVERS-002, FR-SERVERS-003, FR-SERVERS-004, FR-SERVERS-006, FR-SERVERS-010 |
 | `Servers/ServersCriteria.php` | Whitelisted filters and sort | FR-SERVERS-005 |
 | `Servers/ServersResult.php` | Rows and the truncation flag | FR-SERVERS-009 |
 | `Servers/ServerRow.php` | One server read model | FR-SERVERS-002 |
