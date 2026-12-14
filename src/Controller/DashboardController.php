@@ -20,6 +20,8 @@ use Nowo\UptimeMonitorBundle\Security\SecretRedactor;
 use Nowo\UptimeMonitorBundle\Service\AggregateChartService;
 use Nowo\UptimeMonitorBundle\Service\DashboardSyncDispatcher;
 use Nowo\UptimeMonitorBundle\Service\DashboardViewBuilder;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Nowo\UptimeMonitorBundle\Ui\UptimeActions;
 use Nowo\UptimeMonitorBundle\Ui\UptimePages;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
@@ -49,12 +51,16 @@ use const JSON_THROW_ON_ERROR;
  */
 final class DashboardController extends AbstractController
 {
+    private readonly UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param array<string, mixed> $dashboardConfig
      * @param UptimeActions|null $actions Header and row actions for the users allowed to use them (since 1.12)
      * @param EventDispatcherInterface|null $eventDispatcher Dispatches {@see UptimePageEvent} (since 1.12)
      * @param array<string, mixed> $webUi Processed `web_ui` config (`dashboard.view`, `per_page`)
      * @param ClockInterface $clock Occurred-at of the page event (since 1.36)
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: polling interval from the settings port on every
+     *                                                            page (null = $dashboardConfig)
      */
     public function __construct(
         private readonly TenantRepository $tenantRepository,
@@ -74,7 +80,9 @@ final class DashboardController extends AbstractController
         #[Autowire('%nowo_uptime_monitor.web_ui%')]
         private readonly array $webUi = [],
         private readonly ClockInterface $clock = new NativeClock(),
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['dashboard' => $dashboardConfig]);
     }
 
     /**
@@ -141,7 +149,7 @@ final class DashboardController extends AbstractController
             'events_filter_monitor'    => $eventsFilterMonitor,
             'events_filter_monitor_id' => $eventsFilterMonitor?->getId(),
             'dashboard_sync'           => $sync,
-            'poll_interval_ms'         => $this->dashboardConfig['poll_interval_ms'] ?? 30000,
+            'poll_interval_ms'         => $this->settings->current()->dashboardPollIntervalMs(),
             'api_summary_url'          => $this->generateUrl('nowo_uptime_api_summary', ['tenantSlug' => $tenantSlug]),
             'layout_fragment_url'      => $this->generateUrl('nowo_uptime_dashboard_layout_fragment', ['tenantSlug' => $tenantSlug]),
             'overview_chart_json'      => json_encode($overview, JSON_THROW_ON_ERROR),

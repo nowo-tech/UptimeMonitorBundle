@@ -18,6 +18,8 @@ use Nowo\UptimeMonitorBundle\Event\MonitorWentDownEvent;
 use Nowo\UptimeMonitorBundle\Monitor\MonitorSettings;
 use Nowo\UptimeMonitorBundle\Notification\UptimeAlert;
 use Nowo\UptimeMonitorBundle\Repository\IncidentRepository;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
@@ -36,29 +38,37 @@ use const E_USER_DEPRECATED;
 
 /**
  * Handles status changes, incidents, and notification cooldown.
+ *
+ * Since 1.43 `notifications.enabled` and `notifications.cooldown_seconds` are asked from the settings port on every
+ * transition (REQ-RUNTIME-004).
  */
 final readonly class StatusTransitionService
 {
+    private UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param array<string, mixed> $notificationsConfig
      * @param LoggerInterface $logger Receives the class of a listener failure after the commit (since 1.25)
      * @param bool $flushListenerChanges `doctrine.flush_listener_changes` (since 1.27.0): also flush what the incident
      *                                   listeners left in the application manager that maps the bundle entities
      * @param UptimeTransactionRunner|null $transactionRunner The bundle's runner (since 1.29; null = one on $entityManager)
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: the runtime settings port; null = $notificationsConfig
      */
     public function __construct(
         private EntityManagerInterface $entityManager,
         private IncidentRepository $incidentRepository,
         private NotificationService $notificationService,
         #[Autowire('%nowo_uptime_monitor.notifications%')]
-        private array $notificationsConfig,
+        array $notificationsConfig,
         private ?EventDispatcherInterface $eventDispatcher = null,
         private ClockInterface $clock = new NativeClock(),
         private LoggerInterface $logger = new NullLogger(),
         #[Autowire('%nowo_uptime_monitor.doctrine.flush_listener_changes%')]
         private bool $flushListenerChanges = true,
         private ?UptimeTransactionRunner $transactionRunner = null,
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['notifications' => $notificationsConfig]);
     }
 
     /**
@@ -437,11 +447,12 @@ final readonly class StatusTransitionService
 
     private function shouldNotify(Monitor $monitor): bool
     {
-        if (!($this->notificationsConfig['enabled'] ?? false)) {
+        $settings = $this->settings->current();
+        if (!$settings->notificationsEnabled()) {
             return false;
         }
 
-        $cooldown = (int) ($this->notificationsConfig['cooldown_seconds'] ?? 300);
+        $cooldown = $settings->notificationCooldownSeconds();
         $last     = $monitor->getLastAlertAt();
 
         if (!$last instanceof DateTimeImmutable) {

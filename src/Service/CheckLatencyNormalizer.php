@@ -6,20 +6,30 @@ namespace Nowo\UptimeMonitorBundle\Service;
 
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Model\CheckResultDto;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 
 /**
  * Applies configured minimum latency so reported values are not below measurement resolution.
+ *
+ * Since 1.43 the global floor (`checks.min_latency_ms`) is asked from the settings port on every check
+ * (REQ-RUNTIME-004); a per-monitor `config.min_latency_ms` still wins.
  */
 final readonly class CheckLatencyNormalizer
 {
+    private UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param array<string, mixed> $checksConfig
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: the runtime settings port; null = $checksConfig
      */
     public function __construct(
         #[Autowire('%nowo_uptime_monitor.checks%')]
-        private array $checksConfig,
+        array $checksConfig,
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['checks' => $checksConfig]);
     }
 
     /**
@@ -61,8 +71,6 @@ final readonly class CheckLatencyNormalizer
             return max(0, (int) $config['min_latency_ms']);
         }
 
-        $global = $this->checksConfig['min_latency_ms'] ?? 0;
-
-        return max(0, (int) $global);
+        return $this->settings->current()->minLatencyMs();
     }
 }

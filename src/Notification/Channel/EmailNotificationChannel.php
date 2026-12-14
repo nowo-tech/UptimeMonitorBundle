@@ -6,6 +6,8 @@ namespace Nowo\UptimeMonitorBundle\Notification\Channel;
 
 use Nowo\UptimeMonitorBundle\Notification\NotificationChannelInterface;
 use Nowo\UptimeMonitorBundle\Notification\UptimeAlert;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Mailer\MailerInterface;
 use Symfony\Component\Mime\Email;
@@ -14,17 +16,26 @@ use function is_array;
 
 /**
  * Sends uptime alerts by email through Symfony Mailer.
+ *
+ * Since 1.43 the switches (`notifications.enabled`, `notifications.email.enabled`) are asked from the settings port on
+ * every alert (REQ-RUNTIME-004). The sender and the recipients stay env-only (rule 8): a settings admin cannot send the
+ * alerts, which name monitors and their targets, to an address of their choice.
  */
 final readonly class EmailNotificationChannel implements NotificationChannelInterface
 {
+    private UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param array<string, mixed> $notificationsConfig
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: the runtime settings port; null = $notificationsConfig
      */
     public function __construct(
         #[Autowire('%nowo_uptime_monitor.notifications%')]
         private array $notificationsConfig,
         private ?MailerInterface $mailer = null,
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['notifications' => $notificationsConfig]);
     }
 
     /**
@@ -40,10 +51,10 @@ final readonly class EmailNotificationChannel implements NotificationChannelInte
      */
     public function isEnabled(): bool
     {
-        $config = $this->notificationsConfig['email'] ?? [];
+        $settings = $this->settings->current();
 
-        return ($this->notificationsConfig['enabled'] ?? false)
-            && ($config['enabled'] ?? false)
+        return $settings->notificationsEnabled()
+            && $settings->channelEnabled('email')
             && $this->mailer instanceof MailerInterface;
     }
 

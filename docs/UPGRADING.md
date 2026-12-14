@@ -8,6 +8,7 @@ This guide helps you upgrade between versions of the Uptime Monitor Bundle.
 - [From 1.3.7 to 1.3.8](#from-137-to-138)
 - [From 1.3.6 to 1.3.7](#from-136-to-137)
 - [Unreleased](#unreleased)
+  - [To 1.43.0 (unreleased): runtime settings (REQ-RUNTIME-004)](#to-1430-unreleased-runtime-settings-req-runtime-004)
 - [To 1.42.0](#to-1420)
   - [To 1.42.0 (unreleased)](#to-1420-unreleased)
 - [To 1.41.0](#to-1410)
@@ -153,6 +154,42 @@ composer update nowo-tech/uptime-monitor-bundle
 ```
 
 ## Unreleased
+
+### To 1.43.0 (unreleased): runtime settings (REQ-RUNTIME-004)
+
+From **1.42.0**: no breaking change, **no schema change**. Nothing to do when you keep the settings in YAML / `.env`:
+the default `runtime_settings.source: config` reads them as before.
+
+To serve the runtime settings from the database with Instance Settings:
+
+```bash
+composer require nowo-tech/instance-settings-bundle:^1.25
+```
+
+```yaml
+# config/packages/nowo_uptime_monitor.yaml
+nowo_uptime_monitor:
+    runtime_settings:
+        source: instance_settings
+```
+
+The `uptime_monitor` section then appears on the Instance Settings screen; every field left empty keeps the value of
+your configuration. Or alias the port to your own provider:
+
+```yaml
+# config/services.yaml
+services:
+    Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface: '@App\Settings\UptimeSettingsProvider'
+```
+
+- Your provider returns `new UptimeMonitorConfig([...])` (keys of `UptimeMonitorSettings::runtimeKeys()`); the bundle
+  validates and clamps every value and keeps the env-only guards (delivery timeout, shortest interval).
+- Webhook / Slack URLs, email sender and recipients, the SSRF switch, the probe caps, push limits, roles and wiring stay
+  in your configuration (env-only): they are not on the port. See the table in
+  [CONFIGURATION](CONFIGURATION.md#runtime-settings-143-req-runtime-004).
+- A detail retention configured as `null` still purges nothing (fail closed). The purge batch size is clamped to
+  100000 rows, the delivery timeout to 300 s, the cooldown to 30 days, the shortest interval to 7 days.
+- Services that took the settings as constructor arrays still accept them; the new `$settings` argument is optional.
 
 ## To 1.42.0
 

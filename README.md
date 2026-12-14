@@ -35,6 +35,9 @@ explicit per-call deadlines, so they never pin a FrankenPHP thread — see [Time
   hide tenants a user may not access — see [docs/CONFIGURATION.md](docs/CONFIGURATION.md#security-req-ui-002)
 - ✅ Ports for multi-tenant and DDD hosts: cross-tenant monitor lists and counts as read models, bulk tenant switch,
   access by monitor id, and opt-in monitor shares — see [docs/USAGE.md](docs/USAGE.md#cross-tenant-reads-and-ports-135)
+- ✅ Runtime settings (1.43, REQ-RUNTIME-004): retention, limits, notification switches and more from `.env` or the
+  database through one provider port, read on every use; security controls stay env-only — see
+  [docs/CONFIGURATION.md](docs/CONFIGURATION.md#runtime-settings-143-req-runtime-004)
 
 ## Quick start
 

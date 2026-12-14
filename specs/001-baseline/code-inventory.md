@@ -517,6 +517,20 @@ Since 1.41 — Beacon request 2026-11-30 (see [`008-servers-overview/spec.md`](.
 | `Resources/views/servers/index.html.twig` | UiKit list page | FR-SERVERS-001 |
 | `Resources/assets/scss/_servers.scss` | Level marks and layout of the servers page | FR-SERVERS-001 |
 
+## Runtime settings
+
+Since 1.43 — REQ-RUNTIME-004 (see [`009-runtime-settings/spec.md`](../009-runtime-settings/spec.md)).
+
+| Source file | Spec section | Requirement IDs |
+| --- | --- | --- |
+| `Settings/UptimeMonitorConfigProviderInterface.php` | The settings port (`current()`) | FR-RTS-001, FR-RTS-004 |
+| `Settings/UptimeMonitorConfig.php` | Validated, clamped settings; fail closed; env-only guards | FR-RTS-003, FR-RTS-006, FR-RTS-007 |
+| `Settings/UptimeMonitorSettings.php` | Declared settings (type, default, secret, env-only) | FR-RTS-005, FR-RTS-006 |
+| `Settings/ConfiguredUptimeMonitorConfigProvider.php` | Default provider: configuration and env | FR-RTS-002 |
+| `Settings/InstanceSettingsUptimeMonitorConfigProvider.php` | Opt-in provider: `uptime_monitor` Instance Settings section | FR-RTS-002, FR-RTS-008 |
+| `Settings/BoundedUptimeMonitorConfigProvider.php` | Env-only guards over every provider | FR-RTS-007 |
+| `Settings/UptimeMonitorSettingsSection.php` | Instance Settings section (runtime keys only) | FR-RTS-002, FR-RTS-006 |
+
 ## Coverage summary
 
 | Category | Files | Mapped |
@@ -552,6 +566,7 @@ Since 1.41 — Beacon request 2026-11-30 (see [`008-servers-overview/spec.md`](.
 | Monitor change audit | 16 | 16 |
 | Cross-tenant ports and shares | 24 | 24 |
 | Servers overview | 12 | 12 |
-| **Total production sources** | **344** | **344** |
+| Runtime settings | 7 | 7 |
+| **Total production sources** | **351** | **351** |
 
 Audit: `find src -type f ! -path '*/assets/dist/*' ! -name '*.test.ts' | wc -l` → **227** (2026-11-04; co-located `*.test.ts` excluded). `make check-spec-inventory` (run by `make release-check`) checks every row, stale rows and this total.

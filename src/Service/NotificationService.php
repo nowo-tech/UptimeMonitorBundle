@@ -7,6 +7,8 @@ namespace Nowo\UptimeMonitorBundle\Service;
 use Nowo\UptimeMonitorBundle\Notification\NotificationChannelInterface;
 use Nowo\UptimeMonitorBundle\Notification\NotificationDeliveryException;
 use Nowo\UptimeMonitorBundle\Notification\UptimeAlert;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -18,20 +20,28 @@ use Throwable;
  * Logging policy (REQ-OBS-001, docs/SECURITY.md): structured context only — channel name, monitor id, transition and
  * a safe error text ({@see NotificationDeliveryException} message, otherwise the exception class). Never the
  * webhook URL, tokens, recipients, monitor target or alert body.
+ *
+ * Since 1.43 the master switch `notifications.enabled` is asked from the settings port on every alert
+ * (REQ-RUNTIME-004).
  */
 class NotificationService
 {
+    private readonly UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param iterable<NotificationChannelInterface> $channels
      * @param array<string, mixed> $notificationsConfig
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: the runtime settings port; null = $notificationsConfig
      */
     public function __construct(
         #[AutowireIterator('nowo.uptime_monitor.notification_channel')]
         private readonly iterable $channels,
         #[Autowire('%nowo_uptime_monitor.notifications%')]
-        private readonly array $notificationsConfig,
+        array $notificationsConfig,
         private readonly ?LoggerInterface $logger = null,
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['notifications' => $notificationsConfig]);
     }
 
     /**
@@ -41,7 +51,7 @@ class NotificationService
      */
     public function notify(UptimeAlert $alert): int
     {
-        if (!($this->notificationsConfig['enabled'] ?? false)) {
+        if (!$this->settings->current()->notificationsEnabled()) {
             return 0;
         }
 

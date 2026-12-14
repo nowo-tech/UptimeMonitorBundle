@@ -34,6 +34,8 @@ use Nowo\UptimeMonitorBundle\Service\DetailRetentionService;
 use Nowo\UptimeMonitorBundle\Service\MonitorBackupService;
 use Nowo\UptimeMonitorBundle\Service\TenantSettingsMapper;
 use Nowo\UptimeMonitorBundle\Service\UptimeDataClearService;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Nowo\UptimeMonitorBundle\Ui\SettingsSections;
 use Nowo\UptimeMonitorBundle\Ui\UptimeAreaNav;
@@ -70,6 +72,8 @@ use const JSON_THROW_ON_ERROR;
 #[Route(path: '/{tenantSlug}/settings', name: 'nowo_uptime_settings_', requirements: ['tenantSlug' => '[a-z0-9\-]+'])]
 final class SettingsController extends AbstractUptimeController
 {
+    private readonly UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * Creates the settings controller with its repositories, services and configuration.
      *
@@ -78,6 +82,9 @@ final class SettingsController extends AbstractUptimeController
      * @param SettingsSections $sections The settings screens the host keeps (`web_ui.settings.sections`, since 1.13)
      * @param MonitorRepository|null $monitorRepository The tenant's monitors (Settings → Status page, since 1.13)
      * @param UptimeTransactionRunner|null $transactionRunner The bundle's runner (since 1.29; null = one on $entityManager)
+     * @param array<string, mixed> $retentionConfig Processed `retention` config (fallback of $settings)
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: the effective retention and notification
+     *                                                            switches from the settings port (null = the arrays)
      */
     public function __construct(
         TranslatorInterface $translator,
@@ -88,9 +95,9 @@ final class SettingsController extends AbstractUptimeController
         private readonly MonitorBackupService $backupService,
         private readonly UptimeDataClearService $dataClearService,
         private readonly DetailRetentionService $detailRetentionService,
-        /** @var array<string, mixed> $retentionConfig */
+        /* @var array<string, mixed> $retentionConfig */
         #[Autowire('%nowo_uptime_monitor.retention%')]
-        private readonly array $retentionConfig,
+        array $retentionConfig,
         /** @var array<string, mixed> $notificationsConfig */
         #[Autowire('%nowo_uptime_monitor.notifications%')]
         private readonly array $notificationsConfig,
@@ -102,8 +109,10 @@ final class SettingsController extends AbstractUptimeController
         #[Autowire('%nowo_uptime_monitor.status_page%')]
         private readonly array $statusPageConfig = [],
         private readonly ?UptimeTransactionRunner $transactionRunner = null,
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
         parent::__construct($translator);
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['retention' => $retentionConfig, 'notifications' => $notificationsConfig]);
     }
 
     /**
@@ -352,8 +361,9 @@ final class SettingsController extends AbstractUptimeController
     public function history(string $tenantSlug, Request $request): Response
     {
         $this->requireSection('history', $tenantSlug);
-        $tenant     = $this->requireTenant($tenantSlug);
-        $globalDays = (int) ($this->retentionConfig['detail_days'] ?? 30);
+        $tenant = $this->requireTenant($tenantSlug);
+        // An unreadable global retention purges nothing (fail closed): shown as 0, keep forever.
+        $globalDays = $this->settings->current()->detailRetentionDays() ?? 0;
         $data       = $this->settingsMapper->toHistoryData($tenant, $globalDays);
         $form       = $this->createForm(SettingsHistoryFormType::class, $data, [
             'global_detail_days' => $globalDays,
@@ -690,15 +700,15 @@ final class SettingsController extends AbstractUptimeController
      */
     private function notificationItems(): array
     {
-        $yesNo = static fn (mixed $enabled): Label => UptimePages::label((bool) $enabled ? 'settings.notifications.yes' : 'settings.notifications.no');
-        $cfg   = $this->notificationsConfig;
+        $yesNo = static fn (bool $enabled): Label => UptimePages::label($enabled ? 'settings.notifications.yes' : 'settings.notifications.no');
+        $cfg   = $this->settings->current();
 
         return [
-            new DetailItem(UptimePages::label('settings.notifications.enabled'), $yesNo($cfg['enabled'] ?? false)),
-            new DetailItem(UptimePages::label('settings.notifications.cooldown'), UptimePages::label('settings.notifications.cooldown_seconds', ['%seconds%' => (int) ($cfg['cooldown_seconds'] ?? 300)])),
-            new DetailItem(UptimePages::label('settings.notifications.email'), $yesNo(is_array($cfg['email'] ?? null) ? ($cfg['email']['enabled'] ?? false) : false)),
-            new DetailItem(UptimePages::label('settings.notifications.webhook'), $yesNo(is_array($cfg['webhook'] ?? null) ? ($cfg['webhook']['enabled'] ?? false) : false)),
-            new DetailItem(UptimePages::label('settings.notifications.slack'), $yesNo(is_array($cfg['slack'] ?? null) ? ($cfg['slack']['enabled'] ?? false) : false)),
+            new DetailItem(UptimePages::label('settings.notifications.enabled'), $yesNo($cfg->notificationsEnabled())),
+            new DetailItem(UptimePages::label('settings.notifications.cooldown'), UptimePages::label('settings.notifications.cooldown_seconds', ['%seconds%' => $cfg->notificationCooldownSeconds()])),
+            new DetailItem(UptimePages::label('settings.notifications.email'), $yesNo($cfg->channelEnabled('email'))),
+            new DetailItem(UptimePages::label('settings.notifications.webhook'), $yesNo($cfg->channelEnabled('webhook'))),
+            new DetailItem(UptimePages::label('settings.notifications.slack'), $yesNo($cfg->channelEnabled('slack'))),
         ];
     }
 

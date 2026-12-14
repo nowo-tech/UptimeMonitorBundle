@@ -114,8 +114,30 @@ final class Configuration implements ConfigurationInterface
         $this->addDashboardSection($root);
         $this->addStatusPageSection($root);
         $this->addNotificationsSection($root);
+        $this->addRuntimeSettingsSection($root);
 
         return $treeBuilder;
+    }
+
+    /**
+     * Adds the `runtime_settings` section (1.43, REQ-RUNTIME-004).
+     */
+    private function addRuntimeSettingsSection(ArrayNodeDefinition $rootNode): void
+    {
+        $rootNode
+            ->children()
+                ->arrayNode('runtime_settings')
+                    ->info('1.43 (REQ-RUNTIME-004): where the runtime settings (retention, audit history, limits, dashboard polling, notification switches and timeout, status page title and latency, latency floor) come from. Env-only: compile-time wiring. Webhook / Slack URLs, email recipients, SSRF and probe guards, push limits, roles, routes and wiring are always env-only.')
+                    ->addDefaultsIfNotSet()
+                    ->children()
+                        ->enumNode('source')
+                            ->info('config = bundle configuration and env, the 1.42 behaviour; instance_settings = the "uptime_monitor" section of nowo-tech/instance-settings-bundle over the bundle configuration. A host can also alias Nowo\\UptimeMonitorBundle\\Settings\\UptimeMonitorConfigProviderInterface to its own provider.')
+                            ->values(['config', 'instance_settings'])
+                            ->defaultValue('config')
+                        ->end()
+                    ->end()
+                ->end()
+            ->end();
     }
 
     /**
