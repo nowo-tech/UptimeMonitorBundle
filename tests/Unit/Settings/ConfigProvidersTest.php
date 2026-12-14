@@ -16,10 +16,12 @@ use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 
+use function array_column;
 use function array_diff;
 use function array_unique;
 use function array_values;
 use function json_encode;
+use function str_repeat;
 use function str_starts_with;
 use function strlen;
 use function substr;
@@ -77,13 +79,46 @@ final class ConfigProvidersTest extends TestCase
         self::assertSame(365, $config->auditHistoryRetentionDays());
     }
 
-    public function testAConfiguredNullRetentionStillPurgesNothing(): void
+    public function testAConfiguredNullRetentionMeansNoGlobalPurgeAsIn142(): void
     {
-        $config = (new ConfiguredUptimeMonitorConfigProvider(['retention' => ['detail_days' => null], 'status_page' => ['title' => null]]))->current();
+        $config = (new ConfiguredUptimeMonitorConfigProvider(['retention' => ['detail_days' => null], 'audit' => ['history' => ['retention_days' => null]], 'status_page' => ['title' => null]]))->current();
 
-        self::assertNull($config->detailRetentionDays(), '1.42 treated a null retention as "no purge": kept, fail closed');
-        self::assertFalse($config->detailPurgeEnabled());
+        self::assertSame(0, $config->detailRetentionDays(), '1.42: a null retention is "no global purge", not invalid');
+        self::assertTrue($config->detailPurgeEnabled(), 'the per-tenant overrides still apply');
+        self::assertSame(0, $config->auditHistoryRetentionDays());
         self::assertNull($config->statusPageTitle(), 'a null title is the documented default, not an error');
+        self::assertSame([], $config->invalidSettings());
+
+        $switchedOff = (new ConfiguredUptimeMonitorConfigProvider(['retention' => ['purge_enabled' => null]]))->current();
+        self::assertFalse($switchedOff->detailPurgeEnabled(), 'a null purge switch stays off');
+    }
+
+    public function testClampedConfiguredValuesAreLoggedOnceByKeyWhenBuilt(): void
+    {
+        $logger   = new RecordingLogger();
+        $provider = new ConfiguredUptimeMonitorConfigProvider([
+            'retention'     => ['purge_batch_size' => 500_000],
+            'notifications' => ['http_timeout' => 900.0, 'cooldown_seconds' => 9_999_999],
+            'status_page'   => ['title' => str_repeat('T', 201)],
+            'limits'        => ['min_interval_seconds' => 999_999],
+        ], $logger);
+
+        $config = $provider->current();
+        self::assertSame(100_000, $config->purgeBatchSize());
+        self::assertSame(300.0, $config->notificationHttpTimeout());
+        self::assertSame(2_592_000, $config->notificationCooldownSeconds());
+        self::assertNull($config->statusPageTitle(), 'a too long title falls back to the tenant name');
+        self::assertSame(604_800, $config->minIntervalSeconds());
+        self::assertSame($config, $provider->current(), 'built once');
+
+        self::assertCount(1, $logger->records, 'logged once, when built');
+        self::assertSame('warning', $logger->records[0]['level']);
+        self::assertSame('retention_purge_batch_size, limits_min_interval_seconds, notifications_cooldown_seconds, notifications_http_timeout, status_page_title', $logger->records[0]['context']['keys']);
+        self::assertStringNotContainsString('TTTT', json_encode($logger->records, JSON_THROW_ON_ERROR));
+
+        $quiet = new RecordingLogger();
+        new ConfiguredUptimeMonitorConfigProvider(['retention' => ['detail_days' => 7]], $quiet);
+        self::assertSame([], $quiet->records, 'valid configuration: no warning');
     }
 
     public function testStoredValuesOverTheConfigurationAndEmptyFieldsFallBack(): void
@@ -174,6 +209,39 @@ final class ConfigProvidersTest extends TestCase
         self::assertSame([], $logger->records, 'valid values: no warning');
     }
 
+    public function testRejectedKeysAreLoggedOncePerDistinctSetAndTheMemoryIsBounded(): void
+    {
+        $store         = new InMemoryInstanceSettings();
+        $store->values = ['uptime_monitor.limits_max_monitors' => 'nope'];
+        $logger        = new RecordingLogger();
+        $provider      = new InstanceSettingsUptimeMonitorConfigProvider($store, new ConfiguredUptimeMonitorConfigProvider(), $logger);
+
+        $provider->current();
+        $provider->current();
+        self::assertCount(1, self::takeRecords($logger), 'the same set of keys is logged once per process');
+
+        $store->values = ['uptime_monitor.limits_max_monitors' => 'nope', 'uptime_monitor.dashboard_poll_interval_ms' => 'nope'];
+        $provider->current();
+        self::assertSame(
+            ['limits_max_monitors, dashboard_poll_interval_ms'],
+            array_column(array_column(self::takeRecords($logger), 'context'), 'keys'),
+            'a new set of keys is logged',
+        );
+
+        // Distinct sets beyond the bound are no longer logged: the memory of a worker stays bounded.
+        $keys = UptimeMonitorSettings::runtimeKeys();
+        for ($i = 0; $i < InstanceSettingsUptimeMonitorConfigProvider::MAX_LOGGED_KEY_SETS + 10; ++$i) {
+            $store->values = [];
+            foreach ($keys as $bit => $key) {
+                if (($i + 3) & (1 << $bit)) {
+                    $store->values[UptimeMonitorSettings::SECTION . '.' . $key] = "\x00bad";
+                }
+            }
+            $provider->current();
+        }
+        self::assertCount(InstanceSettingsUptimeMonitorConfigProvider::MAX_LOGGED_KEY_SETS - 2, self::takeRecords($logger), 'two sets were logged before');
+    }
+
     public function testAnUnreadableStoreFallsBackAndLogsTheExceptionClassOnly(): void
     {
         $store          = new InMemoryInstanceSettings();
@@ -207,5 +275,38 @@ final class ConfigProvidersTest extends TestCase
         $config = $provider->current();
         self::assertSame(2.0, $config->notificationHttpTimeout());
         self::assertSame(300, $config->minIntervalSeconds());
+    }
+
+    public function testTheBoundedProviderKeepsQuotaCooldownAndAuditHistoryGuards(): void
+    {
+        $host     = new MutableUptimeMonitorConfigProvider();
+        $provider = new BoundedUptimeMonitorConfigProvider($host, new ConfiguredUptimeMonitorConfigProvider([
+            'limits'        => ['max_monitors' => 10],
+            'notifications' => ['cooldown_seconds' => 900],
+            'audit'         => ['history' => ['retention_days' => 180]],
+        ]));
+
+        $host->set([
+            UptimeMonitorSettings::LIMITS_MAX_MONITORS            => 0,
+            UptimeMonitorSettings::NOTIFICATIONS_COOLDOWN_SECONDS => 10,
+            UptimeMonitorSettings::AUDIT_HISTORY_RETENTION_DAYS   => 1,
+        ]);
+        $config = $provider->current();
+        self::assertSame(10, $config->maxMonitors(), 'a stored "no limit" cannot lift the configured quota');
+        self::assertSame(900, $config->notificationCooldownSeconds());
+        self::assertSame(180, $config->auditHistoryRetentionDays(), 'a store never shortens the audit history');
+    }
+
+    /**
+     * Takes the records of $logger and clears them, so each assertion sees only what the last calls logged.
+     *
+     * @return list<array{level: mixed, message: string, context: array<string, mixed>}>
+     */
+    private static function takeRecords(RecordingLogger $logger): array
+    {
+        $records         = $logger->records;
+        $logger->records = [];
+
+        return $records;
     }
 }

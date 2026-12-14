@@ -476,8 +476,10 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
         foreach (['retention', 'audit', 'limits', 'dashboard', 'notifications', 'status_page', 'checks'] as $section) {
             $sections[$section] = $config[$section];
         }
-        $container->setDefinition(ConfiguredUptimeMonitorConfigProvider::class, (new Definition(ConfiguredUptimeMonitorConfigProvider::class, [$sections]))
-            ->setPublic(false));
+        $container->setDefinition(ConfiguredUptimeMonitorConfigProvider::class, (new Definition(ConfiguredUptimeMonitorConfigProvider::class, [
+            $sections,
+            new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+        ]))->addTag('monolog.logger', ['channel' => 'nowo_uptime_monitor'])->setPublic(false));
 
         $default = ConfiguredUptimeMonitorConfigProvider::class;
         if (($config['runtime_settings']['source'] ?? 'config') === 'instance_settings') {

@@ -47,6 +47,24 @@ final class DetailRetentionServiceTest extends TestCase
         self::assertSame(0, $service->purgeExpiredDetail());
     }
 
+    public function testANullGlobalRetentionStillPurgesTenantsWithAnOverrideAsIn142(): void
+    {
+        $em                      = SqliteEntityManagerFactory::create();
+        [$tenantRepo, $monitors] = $this->tenants($em, ['main', 'other']);
+
+        SqliteEntityManagerFactory::addCheckResults($em, $monitors['main'], 4, new DateTimeImmutable('-20 days'));
+        SqliteEntityManagerFactory::addCheckResults($em, $monitors['main'], 2, new DateTimeImmutable('-1 day'));
+        SqliteEntityManagerFactory::addCheckResults($em, $monitors['other'], 5, new DateTimeImmutable('-20 days'));
+
+        $monitors['main']->getTenant()->setSettings(['detail_days' => 7]);
+        $em->flush();
+
+        $service = new DetailRetentionService($em, $tenantRepo, ['purge_enabled' => true, 'detail_days' => null]);
+
+        self::assertSame(4, $service->purgeExpiredDetail(), 'the override of "main" applies; "other" has no global purge');
+        self::assertSame(7, SqliteEntityManagerFactory::count($em, 'uptime_check_result'));
+    }
+
     public function testPurgeOnEmptyTableReturnsZero(): void
     {
         $em           = SqliteEntityManagerFactory::create();

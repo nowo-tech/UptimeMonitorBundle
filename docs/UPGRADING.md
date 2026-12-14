@@ -183,12 +183,18 @@ services:
 ```
 
 - Your provider returns `new UptimeMonitorConfig([...])` (keys of `UptimeMonitorSettings::runtimeKeys()`); the bundle
-  validates and clamps every value and keeps the env-only guards (delivery timeout, shortest interval).
+  validates and clamps every value and keeps the env-only guards: delivery timeout capped, shortest interval and
+  cooldown floored, configured monitor quota never lifted, audit history never shorter than configured.
 - Webhook / Slack URLs, email sender and recipients, the SSRF switch, the probe caps, push limits, roles and wiring stay
   in your configuration (env-only): they are not on the port. See the table in
   [CONFIGURATION](CONFIGURATION.md#runtime-settings-143-req-runtime-004).
-- A detail retention configured as `null` still purges nothing (fail closed). The purge batch size is clamped to
-  100000 rows, the delivery timeout to 300 s, the cooldown to 30 days, the shortest interval to 7 days.
+- A detail retention configured as `null` behaves as in 1.42: no global purge, and the per-tenant retention overrides
+  still apply. Only an invalid value turns the purge off (fail closed).
+- **New ceilings now clamp your YAML / env values** (they were unbounded in 1.42): `notifications.http_timeout` ≤ 300 s,
+  `retention.purge_batch_size` ≤ 100000 rows, `notifications.cooldown_seconds` ≤ 30 days (2592000 s),
+  `status_page.title` ≤ 200 characters on one line (a longer or multi-line title falls back to the tenant name),
+  `limits.min_interval_seconds` ≤ 7 days (604800 s). The names of the clamped keys are logged once, as a warning, when
+  the settings provider is built (never their values); check your logs after the upgrade.
 - Services that took the settings as constructor arrays still accept them; the new `$settings` argument is optional.
 
 ## To 1.42.0

@@ -250,7 +250,66 @@ final class UptimeMonitorConfigTest extends TestCase
         self::assertSame(5.0, $bounded->notificationHttpTimeout(), 'a store never lengthens an outbound request');
         self::assertSame(60, $bounded->minIntervalSeconds(), 'a store never makes checks more frequent');
         self::assertSame(9, $bounded->maxMonitors());
-        self::assertSame([S::NOTIFICATIONS_HTTP_TIMEOUT, S::LIMITS_MIN_INTERVAL_SECONDS], $bounded->invalidSettings());
+        self::assertSame([S::LIMITS_MIN_INTERVAL_SECONDS, S::NOTIFICATIONS_HTTP_TIMEOUT], $bounded->invalidSettings());
+    }
+
+    public function testBoundedByRaisesTheCooldownToTheConfiguredOne(): void
+    {
+        $configured = new UptimeMonitorConfig([S::NOTIFICATIONS_COOLDOWN_SECONDS => 600]);
+
+        $raised = (new UptimeMonitorConfig([S::NOTIFICATIONS_COOLDOWN_SECONDS => 0]))->boundedBy($configured);
+        self::assertSame(600, $raised->notificationCooldownSeconds(), 'a store never makes alerts more frequent');
+        self::assertSame([S::NOTIFICATIONS_COOLDOWN_SECONDS], $raised->invalidSettings());
+
+        self::assertSame(3600, (new UptimeMonitorConfig([S::NOTIFICATIONS_COOLDOWN_SECONDS => 3600]))->boundedBy($configured)->notificationCooldownSeconds());
+    }
+
+    /**
+     * @return iterable<string, array{int, int, int}>
+     */
+    public static function quotaProvider(): iterable
+    {
+        yield 'a stored 0 (no limit) cannot lift a configured quota' => [5, 0, 5];
+        yield 'a stored quota above the configured one is capped' => [5, 50, 5];
+        yield 'a stored quota below the configured one is kept' => [5, 2, 2];
+        yield 'no configured quota: a stored quota applies' => [0, 7, 7];
+        yield 'no configured quota: a stored 0 stays no limit' => [0, 0, 0];
+    }
+
+    #[DataProvider('quotaProvider')]
+    public function testBoundedByNeverLiftsAConfiguredQuota(int $configuredQuota, int $storedQuota, int $expected): void
+    {
+        $bounded = (new UptimeMonitorConfig([S::LIMITS_MAX_MONITORS => $storedQuota]))
+            ->boundedBy(new UptimeMonitorConfig([S::LIMITS_MAX_MONITORS => $configuredQuota]));
+
+        self::assertSame($expected, $bounded->maxMonitors());
+        self::assertSame($expected !== $storedQuota ? [S::LIMITS_MAX_MONITORS] : [], $bounded->invalidSettings());
+    }
+
+    /**
+     * @return iterable<string, array{int|string, int|string, int|null}>
+     */
+    public static function auditRetentionProvider(): iterable
+    {
+        yield 'a shorter stored retention is raised to the configured one' => [90, 7, 90];
+        yield 'a longer stored retention is kept' => [90, 400, 400];
+        yield 'a stored 0 (keep forever) is kept' => [90, 0, 0];
+        yield 'a configured 0 keeps forever whatever is stored' => [0, 30, 0];
+        yield 'a configured 0 and a stored 0' => [0, 0, 0];
+        yield 'an unreadable configured retention blocks the purge' => [-1, 30, null];
+        yield 'a blocked stored retention stays blocked' => [90, 'never', null];
+    }
+
+    #[DataProvider('auditRetentionProvider')]
+    public function testBoundedByNeverShortensTheAuditHistory(int|string $configuredDays, int|string $storedDays, ?int $expected): void
+    {
+        $bounded = (new UptimeMonitorConfig([S::AUDIT_HISTORY_RETENTION_DAYS => $storedDays]))
+            ->boundedBy(new UptimeMonitorConfig([S::AUDIT_HISTORY_RETENTION_DAYS => $configuredDays]));
+
+        self::assertSame($expected, $bounded->auditHistoryRetentionDays());
+        if ($expected !== $storedDays) {
+            self::assertContains(S::AUDIT_HISTORY_RETENTION_DAYS, $bounded->invalidSettings());
+        }
     }
 
     public function testBoundedByReturnsTheSameValueWithinTheGuards(): void

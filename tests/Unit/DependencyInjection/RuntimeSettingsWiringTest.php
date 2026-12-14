@@ -125,9 +125,12 @@ final class RuntimeSettingsWiringTest extends TestCase
         self::assertSame(10, $limits->maxMonitors('main'));
         self::assertSame(60, $limits->minIntervalSeconds('main'));
 
-        $store->values = ['uptime_monitor.limits_max_monitors' => 25, 'uptime_monitor.limits_min_interval_seconds' => 5];
-        self::assertSame(25, $limits->maxMonitors('main'), 'same service instance, new value');
+        $store->values = ['uptime_monitor.limits_max_monitors' => 4, 'uptime_monitor.limits_min_interval_seconds' => 5];
+        self::assertSame(4, $limits->maxMonitors('main'), 'same service instance, new value');
         self::assertSame(60, $limits->minIntervalSeconds('main'), 'a store cannot go below the env-only floor');
+
+        $store->values = ['uptime_monitor.limits_max_monitors' => 25];
+        self::assertSame(10, $limits->maxMonitors('main'), 'a store cannot lift the configured quota');
 
         $store->values = ['uptime_monitor.limits_min_interval_seconds' => 600];
         self::assertSame(10, $limits->maxMonitors('main'));

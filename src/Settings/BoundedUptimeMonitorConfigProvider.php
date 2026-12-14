@@ -6,10 +6,11 @@ namespace Nowo\UptimeMonitorBundle\Settings;
 
 /**
  * Decorator of {@see UptimeMonitorConfigProviderInterface} (1.43): applies the env-only guards of the bundle
- * configuration to whatever provider serves the port (the configured one, Instance Settings or a host alias). The
- * notification delivery timeout is capped at the configured `notifications.http_timeout` and the shortest check
- * interval is raised to the configured `limits.min_interval_seconds` ({@see UptimeMonitorConfig::boundedBy()}), so a
- * settings admin can make outbound requests shorter and less frequent, never longer or more frequent (rule 8).
+ * configuration to whatever provider serves the port (the configured one, Instance Settings or a host alias)
+ * ({@see UptimeMonitorConfig::boundedBy()}): the notification delivery timeout is capped at the configured one, the
+ * shortest check interval and the notification cooldown are raised to the configured ones, a configured monitor quota
+ * is never lifted and the audit history is never kept shorter than configured. A settings admin can make outbound
+ * requests shorter and less frequent, quotas tighter and the history longer, never the reverse (rule 8).
  * Stateless: worker-safe.
  */
 final readonly class BoundedUptimeMonitorConfigProvider implements UptimeMonitorConfigProviderInterface

@@ -39,8 +39,9 @@ use const FILTER_VALIDATE_BOOL;
  * - the status page title is a single line of at most 200 characters (no control characters).
  *
  * {@see self::boundedBy()} applies the env-only guards to whatever a store or a host provider returned: the
- * notification delivery timeout never exceeds the configured one, the shortest check interval never drops below the
- * configured one. {@see self::invalidSettings()} names the settings that were rejected or clamped (never their
+ * notification delivery timeout never exceeds the configured one; the shortest check interval and the notification
+ * cooldown never drop below the configured ones; a configured monitor quota is never lifted; the audit history is
+ * never kept shorter than configured. {@see self::invalidSettings()} names the settings that were rejected or clamped (never their
  * values). No secret is held here. Immutable and stateless: worker-safe.
  */
 final readonly class UptimeMonitorConfig implements JsonSerializable
@@ -103,9 +104,16 @@ final readonly class UptimeMonitorConfig implements JsonSerializable
     }
 
     /**
-     * This value with the env-only guards of $configured (the bundle configuration) applied: the notification delivery
-     * timeout capped at the configured one, the shortest check interval raised to the configured one. Applied by
-     * {@see BoundedUptimeMonitorConfigProvider} to every provider, host aliases included.
+     * This value with the env-only guards of $configured (the bundle configuration) applied. Applied by
+     * {@see BoundedUptimeMonitorConfigProvider} to every provider, host aliases included:
+     *
+     * - the notification delivery timeout is capped at the configured one;
+     * - the shortest check interval and the notification cooldown are raised to the configured ones;
+     * - a configured monitor quota (above 0) caps the value, and a "no limit" (0) cannot lift it;
+     * - the audit history retention is never shorter than the configured one (0, keep forever, stays 0); a configured
+     *   retention that could not be read blocks the history purge (fail closed).
+     *
+     * Every key a guard changed is reported by {@see self::invalidSettings()}.
      */
     public function boundedBy(self $configured): self
     {
@@ -116,14 +124,31 @@ final readonly class UptimeMonitorConfig implements JsonSerializable
         $maxTimeout = $configured->notificationHttpTimeout();
         if ($timeout > $maxTimeout) {
             $values[UptimeMonitorSettings::NOTIFICATIONS_HTTP_TIMEOUT] = $maxTimeout;
-            $invalid[]                                                 = UptimeMonitorSettings::NOTIFICATIONS_HTTP_TIMEOUT;
         }
 
-        $interval    = $values[UptimeMonitorSettings::LIMITS_MIN_INTERVAL_SECONDS];
-        $minInterval = $configured->minIntervalSeconds();
-        if ($interval < $minInterval) {
-            $values[UptimeMonitorSettings::LIMITS_MIN_INTERVAL_SECONDS] = $minInterval;
-            $invalid[]                                                  = UptimeMonitorSettings::LIMITS_MIN_INTERVAL_SECONDS;
+        foreach ([
+            UptimeMonitorSettings::LIMITS_MIN_INTERVAL_SECONDS    => $configured->minIntervalSeconds(),
+            UptimeMonitorSettings::NOTIFICATIONS_COOLDOWN_SECONDS => $configured->notificationCooldownSeconds(),
+        ] as $key => $floor) {
+            if ($values[$key] < $floor) {
+                $values[$key] = $floor;
+            }
+        }
+
+        $quota = $configured->maxMonitors();
+        if ($quota > 0 && ($values[UptimeMonitorSettings::LIMITS_MAX_MONITORS] === 0 || $values[UptimeMonitorSettings::LIMITS_MAX_MONITORS] > $quota)) {
+            $values[UptimeMonitorSettings::LIMITS_MAX_MONITORS] = $quota;
+        }
+
+        $values[UptimeMonitorSettings::AUDIT_HISTORY_RETENTION_DAYS] = self::retentionFloor(
+            $values[UptimeMonitorSettings::AUDIT_HISTORY_RETENTION_DAYS],
+            $configured->auditHistoryRetentionDays(),
+        );
+
+        foreach ($values as $key => $value) {
+            if ($value !== $this->values[$key]) {
+                $invalid[] = $key;
+            }
         }
 
         return $values === $this->values ? $this : self::rebuild($values, $invalid);
@@ -298,6 +323,23 @@ final readonly class UptimeMonitorConfig implements JsonSerializable
         }
 
         return new self($values, $invalid);
+    }
+
+    /**
+     * A retention never shorter than the configured one: 0 (keep forever) is the longest; a configured 0 keeps forever
+     * whatever was stored; an unreadable configured retention (null) blocks the purge (fail closed). A blocked (null)
+     * value stays blocked.
+     */
+    private static function retentionFloor(bool|float|int|string|null $value, ?int $configured): ?int
+    {
+        if (!is_int($value) || $configured === null) {
+            return null;
+        }
+        if ($configured === 0) {
+            return 0;
+        }
+
+        return $value === 0 ? 0 : max($value, $configured);
     }
 
     private function blank(mixed $value): bool

@@ -30,7 +30,8 @@ use function sprintf;
  * check-detail table is never locked by one unbounded DELETE.
  *
  * Since 1.43 the retention, the purge switch and the batch size are asked from the settings port on every run
- * (REQ-RUNTIME-004); an invalid retention or purge switch deletes nothing (fail closed).
+ * (REQ-RUNTIME-004). A global retention configured as null reads as 0, no global purge, so the per-tenant overrides
+ * still apply (as in 1.42); only an invalid retention or purge switch deletes nothing at all (fail closed).
  */
 final readonly class DetailRetentionService
 {

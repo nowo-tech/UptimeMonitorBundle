@@ -164,11 +164,22 @@ retention of a tenant, status page visibility, ...) still apply over the global 
 
 Whatever serves the port, the bundle validates every value (rule 9): numbers are clamped to the range in the table,
 an invalid value keeps the configured one, and the two data-deleting settings (`retention_detail_days`,
-`audit_history_retention_days`) and the purge switch **fail closed**: an invalid value deletes nothing. Two env-only
-guards bound every provider (host aliases included): `notifications_http_timeout` never exceeds the configured
-`notifications.http_timeout`, and `limits_min_interval_seconds` never drops below the configured
-`limits.min_interval_seconds`. A store can make outbound requests shorter and less frequent, never longer or more
-frequent. Rejected keys are logged, never their values.
+`audit_history_retention_days`) and the purge switch **fail closed**: an invalid value deletes nothing. A retention
+configured as null (`retention.detail_days: ~`) is not invalid: it means no global purge, as in 1.42, and the
+per-tenant overrides still apply. The configured values are clamped to the same ranges (see
+[UPGRADING](UPGRADING.md#to-1430-unreleased-runtime-settings-req-runtime-004)); the keys clamped are logged once, when
+the provider is built.
+
+The env-only configuration bounds every provider (host aliases included):
+
+- `notifications_http_timeout` never exceeds the configured `notifications.http_timeout`;
+- `limits_min_interval_seconds` and `notifications_cooldown_seconds` never drop below the configured ones;
+- `limits_max_monitors` never exceeds a configured quota above 0 (a stored 0, "no limit", cannot lift it);
+- `audit_history_retention_days` is never shorter than the configured one (a stored 0, keep forever, is allowed; a
+  configured 0 keeps forever whatever is stored).
+
+A store can make outbound requests shorter and less frequent, quotas tighter and the history longer, never the
+reverse. Rejected keys are logged (once per distinct set of keys per process), never their values.
 
 **Env-only** settings are never read from a database (rule 6): security controls (the SSRF switch, the probe caps
 `checks.max_*`, the push ingest limits, roles, `security.*`, `status_page.default_public`, the browser asset URLs of

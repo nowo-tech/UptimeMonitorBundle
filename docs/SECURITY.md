@@ -306,12 +306,14 @@ their choice, so these settings are **env-only** (never read from a database, no
 | `ui.bootstrap.*`, `ui.tailwind.*`, `ui.tabler.skip_cdn` | Script and stylesheet URLs loaded by every page. |
 | `runtime_settings.source`, routes, mappings, scheduler, Mercure, `doctrine.*`, `connection` | Wiring, needed before the database, or the database itself. |
 
-On the port, two env-only guards bound every provider (host aliases included): the notification delivery timeout is
-capped at the configured `notifications.http_timeout` and the shortest check interval is raised to the configured
-`limits.min_interval_seconds`. Every value is validated by the bundle; the detail retention, the purge switch and the
+On the port, the env-only configuration bounds every provider (host aliases included): the notification delivery
+timeout is capped at the configured `notifications.http_timeout`; the shortest check interval and the notification
+cooldown are raised to the configured `limits.min_interval_seconds` and `notifications.cooldown_seconds`; a configured
+`limits.max_monitors` above 0 is never lifted (a stored 0 included); the audit history is never kept shorter than the
+configured `audit.history.retention_days` (a configured 0 keeps forever). Every value is validated by the bundle; the detail retention, the purge switch and the
 audit history retention fail closed (an invalid value deletes nothing). A store that cannot be read falls back to the
-configuration and logs the exception class only; rejected keys are logged by name, never their values. No secret is
-on the port.
+configuration and logs the exception class only; rejected keys are logged by name, never their values, once per distinct
+set of keys per process. No secret is on the port.
 
 ## Logging policy
 
