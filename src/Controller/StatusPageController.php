@@ -14,6 +14,8 @@ use Nowo\UptimeMonitorBundle\Monitor\TenantSettings;
 use Nowo\UptimeMonitorBundle\Repository\CheckResultRepository;
 use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
 use Nowo\UptimeMonitorBundle\Repository\TenantRepository;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Nowo\UptimeMonitorBundle\Ui\UptimePages;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\Clock\ClockInterface;
@@ -25,7 +27,6 @@ use Symfony\Component\Routing\Attribute\Route;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 use function in_array;
-use function is_string;
 use function sprintf;
 
 /**
@@ -33,10 +34,14 @@ use function sprintf;
  */
 final class StatusPageController extends AbstractController
 {
+    private readonly UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param array<string, mixed> $statusPageConfig
      * @param EventDispatcherInterface|null $eventDispatcher Dispatches {@see StatusPageMonitorsEvent} (since 1.12)
      * @param ClockInterface $clock Occurred-at of the page event (since 1.36)
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: title and latency column from the settings port
+     *                                                            on every page (null = $statusPageConfig)
      */
     public function __construct(
         private readonly TenantRepository $tenantRepository,
@@ -47,7 +52,9 @@ final class StatusPageController extends AbstractController
         private readonly UptimePages $pages = new UptimePages(),
         private readonly ?EventDispatcherInterface $eventDispatcher = null,
         private readonly ClockInterface $clock = new NativeClock(),
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['status_page' => $statusPageConfig]);
     }
 
     /**
@@ -112,9 +119,8 @@ final class StatusPageController extends AbstractController
             ];
         }
 
-        $title = is_string($this->statusPageConfig['title'] ?? null) && $this->statusPageConfig['title'] !== ''
-            ? $this->statusPageConfig['title']
-            : $tenant->getName();
+        $settings = $this->settings->current();
+        $title    = $settings->statusPageTitle() ?? $tenant->getName();
 
         return $this->render($this->pages->template('status', '@NowoUptimeMonitorBundle/status/index.html.twig'), [
             'header'         => new PageHeader($title, breadcrumbsMode: 'own'),
@@ -122,7 +128,7 @@ final class StatusPageController extends AbstractController
             'tenant_slug'    => $tenantSlug,
             'rows'           => $rows,
             'overall_status' => $this->resolveOverallStatus($rows),
-            'show_latency'   => (bool) ($this->statusPageConfig['show_latency'] ?? true),
+            'show_latency'   => $settings->statusPageShowLatency(),
             'title'          => $title,
         ]);
     }

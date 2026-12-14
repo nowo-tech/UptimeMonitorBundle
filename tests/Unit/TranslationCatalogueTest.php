@@ -102,6 +102,7 @@ final class TranslationCatalogueTest extends TestCase
             'tenant.col.slug',
         ],
         'es' => [
+            'runtime_settings.no',
             'servers.breach.cpu',
             'servers.col.cpu',
             'servers.col.swap',
@@ -151,6 +152,7 @@ final class TranslationCatalogueTest extends TestCase
             'tenant.col.slug',
         ],
         'fr' => [
+            'runtime_settings.notifications_enabled',
             'servers.breach.cpu',
             'servers.col.cpu',
             'servers.col.swap',
@@ -206,6 +208,7 @@ final class TranslationCatalogueTest extends TestCase
             'tenant.col.slug',
         ],
         'it' => [
+            'runtime_settings.no',
             'servers.breach.cpu',
             'servers.col.cpu',
             'servers.col.name',
@@ -256,6 +259,7 @@ final class TranslationCatalogueTest extends TestCase
             'tenant.col.slug',
         ],
         'nl' => [
+            'runtime_settings.limits_max_monitors',
             'servers.breach.cpu',
             'servers.col.cpu',
             'servers.col.name',

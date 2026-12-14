@@ -12,6 +12,8 @@ use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Entity\Tenant;
 use Nowo\UptimeMonitorBundle\Monitor\TenantSettings;
 use Nowo\UptimeMonitorBundle\Repository\TenantRepository;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\ClockInterface;
@@ -26,21 +28,30 @@ use function sprintf;
  *
  * Rows are deleted in keyset batches of retention.purge_batch_size (see {@see KeysetBatchDelete}) so a large
  * check-detail table is never locked by one unbounded DELETE.
+ *
+ * Since 1.43 the retention, the purge switch and the batch size are asked from the settings port on every run
+ * (REQ-RUNTIME-004). A global retention configured as null reads as 0, no global purge, so the per-tenant overrides
+ * still apply (as in 1.42); only an invalid retention or purge switch deletes nothing at all (fail closed).
  */
 final readonly class DetailRetentionService
 {
+    private UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param array<string, mixed> $retentionConfig
      * @param LoggerInterface $logger Logs start, success (deleted rows) and failure (exception class) — REQ-OBS-001
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: the runtime settings port; null = $retentionConfig
      */
     public function __construct(
         private EntityManagerInterface $entityManager,
         private TenantRepository $tenantRepository,
         #[Autowire('%nowo_uptime_monitor.retention%')]
-        private array $retentionConfig,
+        array $retentionConfig,
         private ClockInterface $clock = new NativeClock(),
         private LoggerInterface $logger = new NullLogger(),
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['retention' => $retentionConfig]);
     }
 
     /**
@@ -50,7 +61,7 @@ final readonly class DetailRetentionService
      */
     public function purgeExpiredDetail(): int
     {
-        if (!($this->retentionConfig['purge_enabled'] ?? true)) {
+        if (!$this->settings->current()->detailPurgeEnabled()) {
             return 0;
         }
 
@@ -69,11 +80,12 @@ final readonly class DetailRetentionService
      */
     public function purgeExpiredDetailForTenant(string $tenantSlug): int
     {
-        if (!($this->retentionConfig['purge_enabled'] ?? true)) {
+        $settings = $this->settings->current();
+        if (!$settings->detailPurgeEnabled()) {
             return 0;
         }
 
-        $days = $this->resolveDetailDays($tenantSlug);
+        $days = $this->resolveDetailDays($tenantSlug, $settings->detailRetentionDays());
         if ($days === null || $days < 1) {
             return 0;
         }
@@ -83,7 +95,7 @@ final readonly class DetailRetentionService
         $this->logger->info('Uptime detail purge started for tenant {tenant}', $context);
 
         try {
-            $deleted = $this->deleteBefore($cutoff, $tenantSlug);
+            $deleted = $this->deleteBefore($cutoff, $tenantSlug, $settings->purgeBatchSize());
         } catch (Throwable $e) {
             $this->logger->error('Uptime detail purge failed for tenant {tenant}: {error}', $context + ['error' => $e::class]);
 
@@ -95,7 +107,7 @@ final readonly class DetailRetentionService
         return $deleted;
     }
 
-    private function deleteBefore(mixed $cutoff, string $tenantSlug): int
+    private function deleteBefore(mixed $cutoff, string $tenantSlug, int $batchSize): int
     {
         return KeysetBatchDelete::run(
             $this->entityManager,
@@ -107,11 +119,11 @@ final readonly class DetailRetentionService
                     ->setParameter('cutoff', $cutoff)
                     ->setParameter('slug', $tenantSlug);
             },
-            KeysetBatchDelete::batchSizeFrom($this->retentionConfig),
+            $batchSize,
         );
     }
 
-    private function resolveDetailDays(string $tenantSlug): ?int
+    private function resolveDetailDays(string $tenantSlug, ?int $globalDays): ?int
     {
         $tenant = $this->tenantRepository->findOneBySlug($tenantSlug);
         if ($tenant instanceof Tenant) {
@@ -121,8 +133,6 @@ final readonly class DetailRetentionService
             }
         }
 
-        $days = $this->retentionConfig['detail_days'] ?? null;
-
-        return is_numeric($days) ? (int) $days : null;
+        return $globalDays;
     }
 }

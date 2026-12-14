@@ -138,6 +138,143 @@ Deprecated since **1.11** (REQ-UI-003 vocabulary, removed in 2.0): `templates.la
 `ui.*`, `dashboard.enabled`, `dashboard.path`, `security.dashboard_roles` / `manage_roles` / `settings_roles` — see
 [UPGRADING](UPGRADING.md#configuration-req-ui-003-vocabulary).
 
+### Runtime settings (1.43, REQ-RUNTIME-004)
+
+The env-style settings of the bundle are served by one port, `Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface`
+(`current(): UptimeMonitorConfig`). The bundle asks it on every use (each purge, alert, page, form, check), so a value
+changed in the database applies to the next use without a cache clear or a worker restart (FrankenPHP worker mode
+with `kernel_reset: false` included). The same list is in code: `Nowo\UptimeMonitorBundle\Settings\UptimeMonitorSettings::settings()`
+(`runtimeKeys()`, `envOnlyKeys()`), for a host settings screen or a seed.
+
+```yaml
+nowo_uptime_monitor:
+    runtime_settings:
+        source: config   # config (default, the 1.42 behaviour) | instance_settings
+```
+
+- `config`: the values below come from this configuration (and the env variables it names). Nothing changes for a
+  host that does not opt in.
+- `instance_settings`: the `uptime_monitor` section of `nowo-tech/instance-settings-bundle` (^1.25, installed and
+  enabled) is layered over this configuration; an empty field uses the configuration. Without the bundle the container
+  build fails with a clear message.
+- A host can serve the settings from its own store by aliasing `UptimeMonitorConfigProviderInterface` to its service.
+
+Precedence: host alias, else `instance_settings`, else `config`. Per-tenant values stored by the Settings pages (detail
+retention of a tenant, status page visibility, ...) still apply over the global value.
+
+Whatever serves the port, the bundle validates every value (rule 9): numbers are clamped to the range in the table,
+an invalid value keeps the configured one, and the two data-deleting settings (`retention_detail_days`,
+`audit_history_retention_days`) and the purge switch **fail closed**: an invalid value deletes nothing. A retention
+configured as null (`retention.detail_days: ~`) is not invalid: it means no global purge, as in 1.42, and the
+per-tenant overrides still apply. The configured values are clamped to the same ranges (see
+[UPGRADING](UPGRADING.md#to-1430-unreleased-runtime-settings-req-runtime-004)); the keys clamped are logged once, when
+the provider is built.
+
+The env-only configuration bounds every provider (host aliases included):
+
+- `notifications_http_timeout` never exceeds the configured `notifications.http_timeout`;
+- `limits_min_interval_seconds` and `notifications_cooldown_seconds` never drop below the configured ones;
+- `limits_max_monitors` never exceeds a configured quota above 0 (a stored 0, "no limit", cannot lift it);
+- `audit_history_retention_days` is never shorter than the configured one (a stored 0, keep forever, is allowed; a
+  configured 0 keeps forever whatever is stored).
+
+A store can make outbound requests shorter and less frequent, quotas tighter and the history longer, never the
+reverse. Rejected keys are logged (once per distinct set of keys per process), never their values.
+
+**Env-only** settings are never read from a database (rule 6): security controls (the SSRF switch, the probe caps
+`checks.max_*`, the push ingest limits, roles, `security.*`, `status_page.default_public`, the browser asset URLs of
+`ui.*`), outbound targets and recipients (`notifications.webhook.url`, `notifications.slack.webhook_url`,
+`notifications.email.from` / `to`, rule 8), wiring (routes, mappings, services, scheduler, Mercure) and the database
+connection. See [SECURITY](SECURITY.md#runtime-settings-and-env-only-controls-143). Layout and template keys
+(`web_ui.*`, `templates.*`, `form.*`, `tenants.*` routes) are structural configuration, not env-style settings.
+
+Key = Instance Settings field name (section `uptime_monitor`) for runtime settings, configuration path for env-only
+ones.
+
+| Key | Type | Default | Secret | Env-only | Configuration path |
+|-----|------|---------|--------|----------|--------------------|
+| `retention_detail_days` | int (0..36500) | `30` | no | no | `retention.detail_days` |
+| `retention_purge_enabled` | bool | `true` | no | no | `retention.purge_enabled` |
+| `retention_purge_batch_size` | int (1..100000) | `1000` | no | no | `retention.purge_batch_size` |
+| `audit_history_retention_days` | int (0..36500) | `365` | no | no | `audit.history.retention_days` |
+| `audit_history_display_limit` | int (1..500) | `50` | no | no | `audit.history.display_limit` |
+| `limits_max_monitors` | int (0..1000000) | `0` | no | no | `limits.max_monitors` |
+| `limits_min_interval_seconds` | int (1..604800) | `30` | no | no | `limits.min_interval_seconds` |
+| `dashboard_poll_interval_ms` | int (1000..3600000) | `30000` | no | no | `dashboard.poll_interval_ms` |
+| `notifications_enabled` | bool | `false` | no | no | `notifications.enabled` |
+| `notifications_cooldown_seconds` | int (0..2592000) | `300` | no | no | `notifications.cooldown_seconds` |
+| `notifications_http_timeout` | float (1..300) | `10.0` | no | no | `notifications.http_timeout` |
+| `notifications_email_enabled` | bool | `false` | no | no | `notifications.email.enabled` |
+| `notifications_webhook_enabled` | bool | `false` | no | no | `notifications.webhook.enabled` |
+| `notifications_slack_enabled` | bool | `false` | no | no | `notifications.slack.enabled` |
+| `status_page_title` | string (max 200 chars) | `null` | no | no | `status_page.title` |
+| `status_page_show_latency` | bool | `true` | no | no | `status_page.show_latency` |
+| `checks_min_latency_ms` | int (0..60000) | `0` | no | no | `checks.min_latency_ms` |
+| `runtime_settings.source` | string | `config` | no | yes | `runtime_settings.source` |
+| `enabled` | bool | `true` | no | yes | `enabled` |
+| `environments` | list | `[]` | no | yes | `environments` |
+| `connection` | string | `null` | no | yes | `connection` |
+| `doctrine.entity_manager` | string | `null` | no | yes | `doctrine.entity_manager` |
+| `doctrine.connection` | string | `null` | no | yes | `doctrine.connection` |
+| `doctrine.register_mapping` | bool | `true` | no | yes | `doctrine.register_mapping` |
+| `doctrine.mapping_type` | string | `attribute` | no | yes | `doctrine.mapping_type` |
+| `doctrine.flush_listener_changes` | bool | `false` | no | yes | `doctrine.flush_listener_changes` |
+| `doctrine.table_prefix` | string | `''` | no | yes | `doctrine.table_prefix` |
+| `conflict_response.status` | int | `503` | no | yes | `conflict_response.status` |
+| `conflict_response.retry_after` | int | `1` | no | yes | `conflict_response.retry_after` |
+| `scheduler.enabled` | bool | `true` | no | yes | `scheduler.enabled` |
+| `scheduler.mode` | string | `messenger` | no | yes | `scheduler.mode` |
+| `scheduler.tick` | string | `30 seconds` | no | yes | `scheduler.tick` |
+| `aggregates.periods` | list | `["hour","day","month","year"]` | no | yes | `aggregates.periods` |
+| `audit.enabled` | bool | `false` | no | yes | `audit.enabled` |
+| `audit.actor_resolver` | string | `null` | no | yes | `audit.actor_resolver` |
+| `audit.history.enabled` | bool | `false` | no | yes | `audit.history.enabled` |
+| `multi_tenant.enabled` | bool | `false` | no | yes | `multi_tenant.enabled` |
+| `multi_tenant.header` | string | `X-Uptime-Tenant` | no | yes | `multi_tenant.header` |
+| `multi_tenant.default_tenant` | string | `main` | no | yes | `multi_tenant.default_tenant` |
+| `multi_tenant.provisioner` | string | `null` | no | yes | `multi_tenant.provisioner` |
+| `shares.enabled` | bool | `false` | no | yes | `shares.enabled` |
+| `shares.policy` | string | `null` | no | yes | `shares.policy` |
+| `search_kit.enabled` | bool | `true` | no | yes | `search_kit.enabled` |
+| `search_kit.tenant_resolver` | string | `null` | no | yes | `search_kit.tenant_resolver` |
+| `limits.provider` | string | `null` | no | yes | `limits.provider` |
+| `push.enabled` | bool | `true` | no | yes | `push.enabled` |
+| `push.path` | string | `/uptime-push` | no | yes | `push.path` |
+| `dashboard.enabled` | bool | `true` | no | yes | `dashboard.enabled` |
+| `dashboard.path` | string | `/uptime` | no | yes | `dashboard.path` |
+| `dashboard.sync` | string | `polling` | no | yes | `dashboard.sync` |
+| `dashboard.mercure.topic_template` | string | `/uptime/{tenant}` | no | yes | `dashboard.mercure.topic_template` |
+| `status_page.enabled` | bool | `true` | no | yes | `status_page.enabled` |
+| `status_page.path` | string | `/status` | no | yes | `status_page.path` |
+| `ui.framework` | string | `tabler` | no | yes | `ui.framework` |
+| `checks.block_private_urls` | bool | `true` | no | yes | `checks.block_private_urls` |
+| `checks.max_timeout_seconds` | float | `60.0` | no | yes | `checks.max_timeout_seconds` |
+| `checks.max_body_bytes` | int | `1048576` | no | yes | `checks.max_body_bytes` |
+| `checks.max_redirects` | int | `20` | no | yes | `checks.max_redirects` |
+| `checks.max_scan_seconds` | int | `300` | no | yes | `checks.max_scan_seconds` |
+| `push.max_body_bytes` | int | `8192` | no | yes | `push.max_body_bytes` |
+| `push.signature_window_seconds` | int | `300` | no | yes | `push.signature_window_seconds` |
+| `push.min_push_seconds` | int | `10` | no | yes | `push.min_push_seconds` |
+| `search_kit.max_candidates` | int | `100` | no | yes | `search_kit.max_candidates` |
+| `security.allow_unauthenticated` | bool | `false` | no | yes | `security.allow_unauthenticated` |
+| `security.access_checker` | string | `null` | no | yes | `security.access_checker` |
+| `security.denied_tenant_status` | int | `404` | no | yes | `security.denied_tenant_status` |
+| `security.access_roles` | list | `[]` | no | yes | `security.access_roles` |
+| `security.roles` | map | `[]` | no | yes | `security.roles` |
+| `dashboard.roles` | list | `[]` | no | yes | `dashboard.roles` |
+| `dashboard.mercure.private` | bool | `true` | no | yes | `dashboard.mercure.private` |
+| `status_page.default_public` | bool | `true` | no | yes | `status_page.default_public` |
+| `tenants.list_enabled` | bool | `true` | no | yes | `tenants.list_enabled` |
+| `ui.tabler.skip_cdn` | bool | `false` | no | yes | `ui.tabler.skip_cdn` |
+| `ui.bootstrap.css_url` | url | `null` | no | yes | `ui.bootstrap.css_url` |
+| `ui.bootstrap.js_url` | url | `null` | no | yes | `ui.bootstrap.js_url` |
+| `ui.tailwind.cdn_script` | url | `null` | no | yes | `ui.tailwind.cdn_script` |
+| `ui.tailwind.css_url` | url | `null` | no | yes | `ui.tailwind.css_url` |
+| `notifications.webhook.url` | url | `''` | no | yes | `notifications.webhook.url` |
+| `notifications.slack.webhook_url` | url | `''` | yes | yes | `notifications.slack.webhook_url` |
+| `notifications.email.from` | string | `''` | no | yes | `notifications.email.from` |
+| `notifications.email.to` | list | `[]` | no | yes | `notifications.email.to` |
+
 ### SearchKit (1.32)
 
 | Key | Default | Meaning |

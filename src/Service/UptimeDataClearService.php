@@ -15,6 +15,8 @@ use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Entity\Tenant;
 use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
 use Nowo\UptimeMonitorBundle\Repository\TenantRepository;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -29,25 +31,31 @@ use function sprintf;
 /**
  * Removes uptime operational records (checks, aggregates, incidents) and resets monitor status hints.
  *
- * Rows are deleted in keyset batches of retention.purge_batch_size (see {@see KeysetBatchDelete}).
+ * Rows are deleted in keyset batches of retention.purge_batch_size (see {@see KeysetBatchDelete}), asked from the
+ * settings port on every run since 1.43 (REQ-RUNTIME-004).
  */
 final readonly class UptimeDataClearService
 {
+    private UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param array<string, mixed> $retentionConfig
      * @param LoggerInterface $logger Logs start, success (counts) and failure (exception class) — REQ-OBS-001
      * @param UptimeTransactionRunner|null $transactionRunner The bundle's runner (since 1.29; null = one on $entityManager)
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: the runtime settings port; null = $retentionConfig
      */
     public function __construct(
         private EntityManagerInterface $entityManager,
         private TenantRepository $tenantRepository,
         private MonitorRepository $monitorRepository,
         #[Autowire('%nowo_uptime_monitor.retention%')]
-        private array $retentionConfig = [],
+        array $retentionConfig = [],
         private ClockInterface $clock = new NativeClock(),
         private LoggerInterface $logger = new NullLogger(),
         private ?UptimeTransactionRunner $transactionRunner = null,
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['retention' => $retentionConfig]);
     }
 
     /**
@@ -112,7 +120,7 @@ final readonly class UptimeDataClearService
             function (QueryBuilder $qb, string $alias) use ($tenantSlug): void {
                 $this->applyTenantFilter($qb, $alias, $tenantSlug);
             },
-            KeysetBatchDelete::batchSizeFrom($this->retentionConfig),
+            $this->settings->current()->purgeBatchSize(),
         );
     }
 

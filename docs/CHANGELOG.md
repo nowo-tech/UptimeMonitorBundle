@@ -106,6 +106,36 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added (1.43.0, unreleased)
+
+- **Runtime settings through a provider port (REQ-RUNTIME-004, 1.43.0):** the env-style settings are served by
+  `Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface` and read on every use, so a value changed in
+  the database applies to the next purge, alert, page or form without a container rebuild (FrankenPHP worker mode
+  included). Runtime settings: detail retention, purge switch and batch size, audit history retention and display
+  limit, tenant limits, dashboard polling, notification switches, cooldown and delivery timeout, status page title and
+  latency column, latency floor.
+  - New `runtime_settings.source` (`config` by default, the 1.42 behaviour; `instance_settings` layers the
+    `uptime_monitor` section of `nowo-tech/instance-settings-bundle` ^1.25 over the configuration). A host can also alias
+    the port to its own provider.
+  - Every value is validated and clamped by the bundle; an invalid detail retention, purge switch or audit history
+    retention deletes nothing (fail closed). A detail retention configured as null keeps the 1.42 behaviour (no global
+    purge, per-tenant overrides apply). Whatever serves the port, the delivery timeout never exceeds the configured
+    `notifications.http_timeout`, the shortest check interval and the notification cooldown never drop below the
+    configured ones, a configured `limits.max_monitors` above 0 is never lifted, and the audit history is never kept
+    shorter than the configured `audit.history.retention_days`.
+  - **New ceilings clamp configured (YAML / env) values:** `notifications.http_timeout` ≤ 300 s,
+    `retention.purge_batch_size` ≤ 100000, `notifications.cooldown_seconds` ≤ 30 days, `status_page.title` ≤ 200
+    characters (a longer title falls back to the tenant name), `limits.min_interval_seconds` ≤ 7 days. The clamped keys
+    are logged once when the provider is built (names only). See [UPGRADING](UPGRADING.md#to-1430-unreleased-runtime-settings-req-runtime-004).
+  - Rejected stored keys are logged once per distinct set of keys per process (bounded), not on every read.
+  - Env-only (never from a database): security controls (SSRF switch, probe caps, push ingest limits, roles,
+    `status_page.default_public`, browser asset URLs), webhook / Slack URLs and email sender / recipients, wiring and the
+    database connection.
+  - Declared in code (`UptimeMonitorSettings::settings()`, `runtimeKeys()`, `envOnlyKeys()`) and in the new settings
+    table of [CONFIGURATION](CONFIGURATION.md#runtime-settings-143-req-runtime-004); spec
+    [`009-runtime-settings`](../specs/009-runtime-settings/spec.md).
+  - `nowo-tech/instance-settings-bundle` is a dev dependency and a suggestion (conflict `<1.25`); it is not required.
+
 ### Changed
 
 - Dependency updates (2026-12) and the code/test fixes the new tool versions require; no runtime change.

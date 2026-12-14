@@ -8,6 +8,7 @@
 - [Threat model and mitigations](#threat-model-and-mitigations)
 - [Monitor search (SearchKit, 1.32 / 1.34)](#monitor-search-searchkit-132--134)
 - [Monitor change audit (1.33)](#monitor-change-audit-133)
+- [Runtime settings and env-only controls (1.43)](#runtime-settings-and-env-only-controls-143)
 - [Logging policy](#logging-policy)
 - [Dependencies and updates](#dependencies-and-updates)
 - [Release security checklist (12.4.1)](#release-security-checklist-1241)
@@ -287,6 +288,32 @@ pseudonymous user id instead of an e-mail address), bound it with `audit.history
 `nowo:uptime:purge-monitor-changes`, and honour erasure requests with
 `nowo:uptime:purge-monitor-changes --anonymise-actor=<id>` (replaces the actor with `(anonymised)` in every row that
 names the identifier, including the `switch_user` forms `<id> (as …)` and `… (as <id>)`; the field changes stay). Copies kept by `MonitorChangedEvent` listeners are the host's responsibility.
+
+## Runtime settings and env-only controls (1.43)
+
+REQ-RUNTIME-004. The runtime settings may come from the database (`runtime_settings.source: instance_settings` or a host
+provider). An admin who can edit those settings must not be able to weaken a security control or send data to a host of
+their choice, so these settings are **env-only** (never read from a database, not on the port):
+
+| Setting | Why env-only |
+|---------|--------------|
+| `checks.block_private_urls` | SSRF guard of every check (rule 6: security control). |
+| `checks.max_timeout_seconds`, `checks.max_body_bytes`, `checks.max_redirects`, `checks.max_scan_seconds` | Caps of every outbound probe and of the shared scan (rule 8: timeouts and redirects of outbound requests). |
+| `push.max_body_bytes`, `push.signature_window_seconds`, `push.min_push_seconds` | Limits of the public ingest endpoint (size, replay window, rate). |
+| `notifications.webhook.url`, `notifications.slack.webhook_url` | Outbound targets (rule 8); the Slack URL carries the token (secret). |
+| `notifications.email.from`, `notifications.email.to` | Recipients of alerts that name monitors and their targets (rule 8). |
+| `security.*`, `dashboard.roles`, `status_page.default_public`, `tenants.list_enabled` | Access control and public exposure. |
+| `ui.bootstrap.*`, `ui.tailwind.*`, `ui.tabler.skip_cdn` | Script and stylesheet URLs loaded by every page. |
+| `runtime_settings.source`, routes, mappings, scheduler, Mercure, `doctrine.*`, `connection` | Wiring, needed before the database, or the database itself. |
+
+On the port, the env-only configuration bounds every provider (host aliases included): the notification delivery
+timeout is capped at the configured `notifications.http_timeout`; the shortest check interval and the notification
+cooldown are raised to the configured `limits.min_interval_seconds` and `notifications.cooldown_seconds`; a configured
+`limits.max_monitors` above 0 is never lifted (a stored 0 included); the audit history is never kept shorter than the
+configured `audit.history.retention_days` (a configured 0 keeps forever). Every value is validated by the bundle; the detail retention, the purge switch and the
+audit history retention fail closed (an invalid value deletes nothing). A store that cannot be read falls back to the
+configuration and logs the exception class only; rejected keys are logged by name, never their values, once per distinct
+set of keys per process. No secret is on the port.
 
 ## Logging policy
 

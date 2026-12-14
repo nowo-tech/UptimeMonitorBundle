@@ -8,6 +8,7 @@ This guide helps you upgrade between versions of the Uptime Monitor Bundle.
 - [From 1.3.7 to 1.3.8](#from-137-to-138)
 - [From 1.3.6 to 1.3.7](#from-136-to-137)
 - [Unreleased](#unreleased)
+  - [To 1.43.0 (unreleased): runtime settings (REQ-RUNTIME-004)](#to-1430-unreleased-runtime-settings-req-runtime-004)
 - [To 1.42.0](#to-1420)
   - [To 1.42.0 (unreleased)](#to-1420-unreleased)
 - [To 1.41.0](#to-1410)
@@ -153,6 +154,48 @@ composer update nowo-tech/uptime-monitor-bundle
 ```
 
 ## Unreleased
+
+### To 1.43.0 (unreleased): runtime settings (REQ-RUNTIME-004)
+
+From **1.42.0**: no breaking change, **no schema change**. Nothing to do when you keep the settings in YAML / `.env`:
+the default `runtime_settings.source: config` reads them as before.
+
+To serve the runtime settings from the database with Instance Settings:
+
+```bash
+composer require nowo-tech/instance-settings-bundle:^1.25
+```
+
+```yaml
+# config/packages/nowo_uptime_monitor.yaml
+nowo_uptime_monitor:
+    runtime_settings:
+        source: instance_settings
+```
+
+The `uptime_monitor` section then appears on the Instance Settings screen; every field left empty keeps the value of
+your configuration. Or alias the port to your own provider:
+
+```yaml
+# config/services.yaml
+services:
+    Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface: '@App\Settings\UptimeSettingsProvider'
+```
+
+- Your provider returns `new UptimeMonitorConfig([...])` (keys of `UptimeMonitorSettings::runtimeKeys()`); the bundle
+  validates and clamps every value and keeps the env-only guards: delivery timeout capped, shortest interval and
+  cooldown floored, configured monitor quota never lifted, audit history never shorter than configured.
+- Webhook / Slack URLs, email sender and recipients, the SSRF switch, the probe caps, push limits, roles and wiring stay
+  in your configuration (env-only): they are not on the port. See the table in
+  [CONFIGURATION](CONFIGURATION.md#runtime-settings-143-req-runtime-004).
+- A detail retention configured as `null` behaves as in 1.42: no global purge, and the per-tenant retention overrides
+  still apply. Only an invalid value turns the purge off (fail closed).
+- **New ceilings now clamp your YAML / env values** (they were unbounded in 1.42): `notifications.http_timeout` ≤ 300 s,
+  `retention.purge_batch_size` ≤ 100000 rows, `notifications.cooldown_seconds` ≤ 30 days (2592000 s),
+  `status_page.title` ≤ 200 characters on one line (a longer or multi-line title falls back to the tenant name),
+  `limits.min_interval_seconds` ≤ 7 days (604800 s). The names of the clamped keys are logged once, as a warning, when
+  the settings provider is built (never their values); check your logs after the upgrade.
+- Services that took the settings as constructor arrays still accept them; the new `$settings` argument is optional.
 
 ## To 1.42.0
 

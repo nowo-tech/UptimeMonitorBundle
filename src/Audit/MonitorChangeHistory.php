@@ -9,11 +9,12 @@ use Doctrine\ORM\QueryBuilder;
 use Nowo\UptimeMonitorBundle\Doctrine\KeysetBatchDelete;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Entity\MonitorChange;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
 
-use function max;
 use function sprintf;
 use function strtr;
 
@@ -21,10 +22,14 @@ use function strtr;
  * The built-in history of monitor changes (since 1.33, `audit.history.enabled`): what the monitor page shows, the
  * retention purge (`audit.history.retention_days`) and the GDPR erasure of an actor.
  *
- * Reads and deletes through the bundle's private manager only. Stateless (FrankenPHP worker mode).
+ * Reads and deletes through the bundle's private manager only. Stateless (FrankenPHP worker mode). Since 1.43 the
+ * retention, the display limit and the purge batch size are asked from the settings port on every use
+ * (REQ-RUNTIME-004); an invalid retention deletes nothing.
  */
 final readonly class MonitorChangeHistory
 {
+    private UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param EntityManagerInterface $entityManager The bundle's private manager
      * @param MonitorChangeRecorder $recorder Tells whether the history is enabled
@@ -33,16 +38,23 @@ final readonly class MonitorChangeHistory
      * @param int $batchSize Rows deleted per keyset batch by the purge (`retention.purge_batch_size`)
      * @param ClockInterface $clock The purge cut-off
      * @param UptimeTransactionRunner|null $transactionRunner The bundle's runner (null = one on $entityManager)
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: the runtime settings port; null = the three
+     *                                                            values above (the 1.42 behaviour)
      */
     public function __construct(
         private EntityManagerInterface $entityManager,
         private MonitorChangeRecorder $recorder,
-        private int $retentionDays = 365,
-        private int $displayLimit = 50,
-        private int $batchSize = KeysetBatchDelete::DEFAULT_BATCH_SIZE,
+        int $retentionDays = 365,
+        int $displayLimit = 50,
+        int $batchSize = KeysetBatchDelete::DEFAULT_BATCH_SIZE,
         private ClockInterface $clock = new NativeClock(),
         private ?UptimeTransactionRunner $transactionRunner = null,
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider([
+            'audit'     => ['history' => ['retention_days' => $retentionDays, 'display_limit' => $displayLimit]],
+            'retention' => ['purge_batch_size' => $batchSize],
+        ]);
     }
 
     /**
@@ -74,7 +86,7 @@ final readonly class MonitorChangeHistory
             ->addOrderBy('c.id', 'DESC')
             ->setParameter('tenant', $monitor->getTenant())
             ->setParameter('monitor', $monitor->getId())
-            ->setMaxResults(max(1, $this->displayLimit))
+            ->setMaxResults($this->settings->current()->auditHistoryDisplayLimit())
             ->getQuery()
             ->getResult();
 
@@ -82,18 +94,21 @@ final readonly class MonitorChangeHistory
     }
 
     /**
-     * Deletes the rows older than the retention, in short keyset batches; 0 when the retention is 0 (keep forever).
-     * Runs whether or not the history is enabled, so turning it off still lets the rows age out.
+     * Deletes the rows older than the retention, in short keyset batches; 0 when the retention is 0 (keep forever)
+     * or invalid (fail closed). Runs whether or not the history is enabled, so turning it off still lets the rows age
+     * out.
      *
      * @return int Rows deleted
      */
     public function purge(): int
     {
-        if ($this->retentionDays <= 0) {
+        $settings = $this->settings->current();
+        $days     = $settings->auditHistoryRetentionDays();
+        if ($days === null || $days <= 0) {
             return 0;
         }
 
-        $cutoff = $this->clock->now()->modify(sprintf('-%d days', $this->retentionDays));
+        $cutoff = $this->clock->now()->modify(sprintf('-%d days', $days));
 
         return KeysetBatchDelete::run(
             $this->entityManager,
@@ -101,7 +116,7 @@ final readonly class MonitorChangeHistory
             static function (QueryBuilder $qb, string $alias) use ($cutoff): void {
                 $qb->andWhere($alias . '.occurredAt < :cutoff')->setParameter('cutoff', $cutoff);
             },
-            $this->batchSize,
+            $settings->purgeBatchSize(),
         );
     }
 

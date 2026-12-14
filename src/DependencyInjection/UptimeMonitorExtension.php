@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\UptimeMonitorBundle\DependencyInjection;
 
 use LogicException;
+use Nowo\InstanceSettingsBundle\Settings\InstanceSettingsInterface;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Nowo\TransactionDoctrine\WriteUnit\CommitLedger;
 use Nowo\TransactionDoctrine\WriteUnit\ResetBetweenAttemptsInterface;
@@ -33,12 +34,18 @@ use Nowo\UptimeMonitorBundle\Security\AllowAllUptimeMonitorAccessChecker;
 use Nowo\UptimeMonitorBundle\Security\ConfigurableUptimeMonitorAccessChecker;
 use Nowo\UptimeMonitorBundle\Security\UptimeMonitorAccessCheckerInterface;
 use Nowo\UptimeMonitorBundle\Servers\ServersOverview;
+use Nowo\UptimeMonitorBundle\Settings\BoundedUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\InstanceSettingsUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorSettingsSection;
 use Nowo\UptimeMonitorBundle\Share\DenyAllMonitorSharePolicy;
 use Nowo\UptimeMonitorBundle\Share\MonitorSharePolicyInterface;
 use Nowo\UptimeMonitorBundle\Share\MonitorShares;
 use Nowo\UptimeMonitorBundle\Share\MonitorSharesInterface;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Nowo\UptimeMonitorBundle\Ui\SettingsSections;
+use Symfony\Component\Config\Definition\Exception\InvalidConfigurationException;
 use Symfony\Component\Config\FileLocator;
 use Symfony\Component\DependencyInjection\ContainerBuilder;
 use Symfony\Component\DependencyInjection\ContainerInterface;
@@ -291,6 +298,7 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
             $config['security']['denied_tenant_status'],
         );
 
+        $this->registerConfigProvider($container, $config);
         $this->registerAccessChecker($container, $config['security'], (bool) $config['web_ui']['enabled']);
         $this->registerTenantLimits($container, $config['limits']);
         $this->registerHostHooks($container, $config['multi_tenant']['provisioner'], $config['web_ui']['settings']['sections_resolver']);
@@ -397,6 +405,7 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
             ->setArgument('$displayLimit', $audit['history']['display_limit'])
             ->setArgument('$batchSize', KeysetBatchDelete::batchSizeFrom($retention))
             ->setArgument('$transactionRunner', new Reference(UptimeTransactionRunner::SERVICE_ID))
+            ->setArgument('$settings', new Reference(UptimeMonitorConfigProviderInterface::class))
             ->setPublic(false));
     }
 
@@ -451,6 +460,51 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
     }
 
     /**
+     * 1.43 (REQ-RUNTIME-004): the runtime settings port. The configured provider reads the processed configuration (env
+     * placeholders resolved when the service is built, at runtime); with `runtime_settings.source: instance_settings`
+     * the `uptime_monitor` Instance Settings section is layered over it. A host aliases
+     * {@see UptimeMonitorConfigProviderInterface} to its own provider. Whatever serves the port,
+     * {@see BoundedUptimeMonitorConfigProvider} keeps the env-only guards (delivery timeout, shortest check interval).
+     *
+     * @param array<string, mixed> $config processed configuration
+     *
+     * @throws InvalidConfigurationException when instance_settings is selected without NowoInstanceSettingsBundle
+     */
+    private function registerConfigProvider(ContainerBuilder $container, array $config): void
+    {
+        $sections = [];
+        foreach (['retention', 'audit', 'limits', 'dashboard', 'notifications', 'status_page', 'checks'] as $section) {
+            $sections[$section] = $config[$section];
+        }
+        $container->setDefinition(ConfiguredUptimeMonitorConfigProvider::class, (new Definition(ConfiguredUptimeMonitorConfigProvider::class, [
+            $sections,
+            new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+        ]))->addTag('monolog.logger', ['channel' => 'nowo_uptime_monitor'])->setPublic(false));
+
+        $default = ConfiguredUptimeMonitorConfigProvider::class;
+        if (($config['runtime_settings']['source'] ?? 'config') === 'instance_settings') {
+            if (!$this->isBundleRegistered($container, 'NowoInstanceSettingsBundle') && !$container->hasExtension('nowo_instance_settings')) {
+                throw new InvalidConfigurationException('nowo_uptime_monitor.runtime_settings.source is "instance_settings", but NowoInstanceSettingsBundle is not registered. Install nowo-tech/instance-settings-bundle and enable it, or use source "config".');
+            }
+            $container->setDefinition(InstanceSettingsUptimeMonitorConfigProvider::class, (new Definition(InstanceSettingsUptimeMonitorConfigProvider::class, [
+                new Reference(InstanceSettingsInterface::class),
+                new Reference(ConfiguredUptimeMonitorConfigProvider::class),
+                new Reference('logger', ContainerInterface::NULL_ON_INVALID_REFERENCE),
+            ]))->addTag('monolog.logger', ['channel' => 'nowo_uptime_monitor'])->setPublic(false));
+            $container->setDefinition(UptimeMonitorSettingsSection::class, (new Definition(UptimeMonitorSettingsSection::class))
+                ->addTag('nowo_instance_settings.section')
+                ->setPublic(false));
+            $default = InstanceSettingsUptimeMonitorConfigProvider::class;
+        }
+        $container->setAlias(UptimeMonitorConfigProviderInterface::class, $default)->setPublic(true);
+
+        $container->register(BoundedUptimeMonitorConfigProvider::class, BoundedUptimeMonitorConfigProvider::class)
+            ->setDecoratedService(UptimeMonitorConfigProviderInterface::class)
+            ->setArguments([new Reference(BoundedUptimeMonitorConfigProvider::class . '.inner'), new Reference(ConfiguredUptimeMonitorConfigProvider::class)])
+            ->setPublic(false);
+    }
+
+    /**
      * Aliases {@see TenantLimitsInterface} to `limits.provider`, else to the configured {@see ConfigurableTenantLimits}.
      *
      * @param array{provider: ?string, max_monitors: int, min_interval_seconds: int} $limits
@@ -463,6 +517,7 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
             $container->setDefinition($providerId, (new Definition(ConfigurableTenantLimits::class))
                 ->setArgument('$maxMonitors', $limits['max_monitors'])
                 ->setArgument('$minIntervalSeconds', $limits['min_interval_seconds'])
+                ->setArgument('$settings', new Reference(UptimeMonitorConfigProviderInterface::class))
                 ->setPublic(false));
         }
 

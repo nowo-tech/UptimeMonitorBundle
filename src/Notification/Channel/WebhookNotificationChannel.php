@@ -9,6 +9,8 @@ use Nowo\UptimeMonitorBundle\Notification\NotificationChannelInterface;
 use Nowo\UptimeMonitorBundle\Notification\NotificationDeliveryException;
 use Nowo\UptimeMonitorBundle\Notification\UptimeAlert;
 use Nowo\UptimeMonitorBundle\Security\SecretRedactor;
+use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
+use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
 use ReflectionClass;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
@@ -16,12 +18,15 @@ use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Contracts\HttpClient\Exception\ExceptionInterface;
 use Symfony\Contracts\HttpClient\HttpClientInterface;
 
-use function is_numeric;
-use function max;
 use function sprintf;
 
 /**
  * Posts uptime alerts as JSON to a generic webhook or a Slack incoming webhook.
+ *
+ * Since 1.43 the switches (`notifications.enabled`, `notifications.<channel>.enabled`) and the delivery timeout
+ * (`notifications.http_timeout`, never above the configured one) are asked from the settings port on every alert
+ * (REQ-RUNTIME-004). The target URLs stay env-only (rule 8): a settings admin cannot send the alerts, or the Slack
+ * token, to a host of their choice.
  */
 final readonly class WebhookNotificationChannel implements NotificationChannelInterface
 {
@@ -31,8 +36,11 @@ final readonly class WebhookNotificationChannel implements NotificationChannelIn
     /** Default for notifications.http_timeout (seconds): idle timeout and total deadline of one delivery. */
     public const DEFAULT_TIMEOUT_SECONDS = 10.0;
 
+    private UptimeMonitorConfigProviderInterface $settings;
+
     /**
      * @param array<string, mixed> $notificationsConfig
+     * @param UptimeMonitorConfigProviderInterface|null $settings 1.43: the runtime settings port; null = $notificationsConfig
      */
     public function __construct(
         #[Autowire('%nowo_uptime_monitor.notifications%')]
@@ -40,7 +48,9 @@ final readonly class WebhookNotificationChannel implements NotificationChannelIn
         private HttpClientInterface $httpClient,
         private string $channelKey = self::CHANNEL_GENERIC,
         private ClockInterface $clock = new NativeClock(),
+        ?UptimeMonitorConfigProviderInterface $settings = null,
     ) {
+        $this->settings = $settings ?? new ConfiguredUptimeMonitorConfigProvider(['notifications' => $notificationsConfig]);
     }
 
     /**
@@ -56,10 +66,11 @@ final readonly class WebhookNotificationChannel implements NotificationChannelIn
      */
     public function isEnabled(): bool
     {
-        $config = $this->notificationsConfig[$this->channelKey] ?? [];
+        $config   = $this->notificationsConfig[$this->channelKey] ?? [];
+        $settings = $this->settings->current();
 
-        return ($this->notificationsConfig['enabled'] ?? false)
-            && ($config['enabled'] ?? false)
+        return $settings->notificationsEnabled()
+            && $settings->channelEnabled($this->channelKey)
             && $this->resolveUrl($config) !== '';
     }
 
@@ -113,9 +124,7 @@ final readonly class WebhookNotificationChannel implements NotificationChannelIn
 
     private function resolveTimeout(): float
     {
-        $timeout = $this->notificationsConfig['http_timeout'] ?? null;
-
-        return is_numeric($timeout) ? max(1.0, (float) $timeout) : self::DEFAULT_TIMEOUT_SECONDS;
+        return $this->settings->current()->notificationHttpTimeout();
     }
 
     /**

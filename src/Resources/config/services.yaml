@@ -27,6 +27,8 @@ services:
             - '../../DependencyInjection/'
             - '../../Doctrine/'
             - '../../Entity/'
+            # 1.43 (REQ-RUNTIME-004): the settings port and its providers are defined by the extension
+            - '../../Settings/'
             - '../../Transaction/'
             - '../../Service/MonitorGoneException.php'
             - '../../Event/'
