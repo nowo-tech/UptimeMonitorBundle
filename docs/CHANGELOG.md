@@ -106,6 +106,11 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- Dependency updates (2026-12) and the code/test fixes the new tool versions require; no runtime change.
+- Dev tooling: phpstan 2.4, phpstan-phpunit/symfony, extension-installer, rector, vite 8.4.2, sass 1.109, @types/node 26.6.12; chart.js lock 4.6.3 (package.json range unchanged); committed asset build rebuilt.
+
 ## [1.42.0] - 2026-12-02
 
 ### Fixed (1.42.0, unreleased)

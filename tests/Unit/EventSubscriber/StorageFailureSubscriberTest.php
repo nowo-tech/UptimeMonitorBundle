@@ -14,6 +14,8 @@ use Nowo\TransactionContract\TransientStorageFailure;
 use Nowo\TransactionDoctrine\Symfony\Conflict\ConflictResponsePolicy;
 use Nowo\TransactionDoctrine\TransientFailureKind;
 use Nowo\TransactionDoctrine\WriteUnit\ConcurrencyConflict;
+use Nowo\UptimeMonitorBundle\Controller\Api\StatusApiController;
+use Nowo\UptimeMonitorBundle\Controller\MonitorController;
 use Nowo\UptimeMonitorBundle\Controller\PushController;
 use Nowo\UptimeMonitorBundle\EventSubscriber\StorageFailureSubscriber;
 use PHPUnit\Framework\Attributes\CoversClass;
@@ -37,7 +39,7 @@ final class StorageFailureSubscriberTest extends TestCase
     public function testATransientFailureOfAPageIsA409WithItsRetryAfterAndCode001(): void
     {
         $failure = new TransientStorageFailure(3);
-        $event   = $this->event($this->request('nowo_uptime_monitor_edit', 'Nowo\UptimeMonitorBundle\Controller\MonitorController::edit'), $failure);
+        $event   = $this->event($this->request('nowo_uptime_monitor_edit', MonitorController::class . '::edit'), $failure);
 
         (new StorageFailureSubscriber())->onKernelException($event);
 
@@ -76,7 +78,7 @@ final class StorageFailureSubscriberTest extends TestCase
     public function testATransientFailureWithoutAHintWaitsThePolicysRetryAfterOnTheApi(): void
     {
         // A renamed tenant-path route of an API controller is still the bundle's.
-        $event = $this->event($this->request('host_status', 'Nowo\UptimeMonitorBundle\Controller\Api\StatusApiController::status'), new TransientStorageFailure());
+        $event = $this->event($this->request('host_status', StatusApiController::class . '::status'), new TransientStorageFailure());
 
         (new StorageFailureSubscriber(new ConflictResponsePolicy(retryAfterSeconds: 4)))->onKernelException($event);
 

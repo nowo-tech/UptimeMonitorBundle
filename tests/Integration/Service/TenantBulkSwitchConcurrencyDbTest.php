@@ -106,7 +106,7 @@ final class TenantBulkSwitchConcurrencyDbTest extends TestCase
             self::assertSame(ConflictCode::RetrySafe, ConflictCode::forFailure($conflict), 'CONFLICT_001');
         }
 
-        $this->holder?->rollBack();
+        $this->holder->rollBack();
         self::assertSame(['alpha' => 1, 'beta' => 1, 'gamma' => 1], $this->states(), 'one statement: nothing half-written');
         self::assertTrue($held->isEnabled(), 'the managed copy keeps the committed value');
         self::assertSame(1, $this->provisioner()->setEnabledMany(['beta'], false), 'a retry once the lock is gone succeeds');
