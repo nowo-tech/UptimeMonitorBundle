@@ -107,6 +107,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Changed
+
+- **Card actions** (Beacon UM-8, UiKit 2.86 CARD-PRIMARY): the page's primary action is drawn again at the top right of its
+  list card, from the same `View\Action` instance (one gate, one dialog or link, same disabled reason). The table
+  dashboard's monitors card shows *New monitor* (`web_ui.dashboard.view: table`; test id `uptime-monitor-new-card`; the page
+  header keeps `uptime-monitor-new`, disabled with the plan-limit reason in both once the tenant is at its limit). The
+  tenant summary's services card shows *Go to monitors* (new page header action `uptime-summary-monitors`, copy
+  `uptime-summary-monitors-card`). The dashboard page is a `DashboardPage` with `primaryCard: 'monitors'` and the summary one
+  with `primaryCard: 'services'`, both with `cardPrimaryAction: true`; the header's *New monitor* is marked `cardPrimary`.
+  The empty monitors list and the empty summary sit inside their card (`embedded` empty state); their button is gone
+  where the card header carries the same action (the monitors empty state keeps *New monitor* when the card has no copy:
+  `web_ui.dashboard.new_monitor: hidden`, or `new_monitor` not in `web_ui.dashboard.actions`). New template variable
+  `dashboard_empty_bare` (the empty state without its button).
+- `nowo-tech/ui-kit-bundle` constraint `^2.86` (was `^2.68`): `View\Action::$cardPrimary`, the card copy and the embedded empty state.
+
 ## [1.43.0] - 2026-12-14
 
 ### Added (1.43.0, unreleased)

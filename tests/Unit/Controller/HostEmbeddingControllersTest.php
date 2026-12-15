@@ -521,6 +521,7 @@ final class HostEmbeddingControllersTest extends TestCase
         self::assertCount(4, $this->renderedContext['monitor_row_actions'][1]);
         self::assertStringNotContainsString('secret', $this->renderedContext['monitor_targets'][1]);
         self::assertInstanceOf(EmptyState::class, $this->renderedContext['dashboard_empty']);
+        self::assertNull($this->renderedContext['dashboard_empty_bare']->action);
         self::assertSame('down', $this->renderedContext['events_page'][0]['status']);
         self::assertSame(1, $this->renderedContext['events_pagination']->totalPages);
         $page = $this->renderedContext['page'];
@@ -532,6 +533,12 @@ final class HostEmbeddingControllersTest extends TestCase
         self::assertSame(['uptime-monitor-new', 'host-share'], array_map(static fn (Action $action): string => (string) $action->attributes['data-testid'], $page->header->actions));
         self::assertInstanceOf(NewMonitorState::class, $this->renderedContext['uptime_new_monitor']);
         self::assertFalse($this->renderedContext['uptime_new_monitor']->disabled());
+        // UiKit 2.86 CARD-PRIMARY: the page's New monitor is the monitors card's too (one instance).
+        self::assertSame('monitors', $page->primaryCard);
+        self::assertTrue($page->cardPrimaryAction);
+        self::assertSame([$page->header->actions[0]], $page->cardPrimaryActions('monitors'));
+        self::assertTrue($page->header->actions[0]->cardPrimary);
+        self::assertFalse($page->header->actions[1]->cardPrimary);
     }
 
     public function testHiddenNewMonitorLeavesTheHeaderWithAndWithoutTheActionsService(): void
@@ -561,6 +568,7 @@ final class HostEmbeddingControllersTest extends TestCase
         self::assertSame('Main', $this->renderedContext['page']->header->title);
         self::assertArrayNotHasKey('monitor_rows', $this->renderedContext);
         self::assertCount(4, $this->renderedContext['page']->header->actions);
+        self::assertSame(['uptime-monitor-new'], array_map(static fn (Action $action): string => (string) $action->attributes['data-testid'], $this->renderedContext['page']->cardPrimaryActions('monitors')));
     }
 
     public function testTableDashboardWithoutActionsServiceHasNoRowActions(): void

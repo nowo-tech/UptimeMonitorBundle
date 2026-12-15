@@ -8,6 +8,7 @@ This guide helps you upgrade between versions of the Uptime Monitor Bundle.
 - [From 1.3.7 to 1.3.8](#from-137-to-138)
 - [From 1.3.6 to 1.3.7](#from-136-to-137)
 - [Unreleased](#unreleased)
+- [To 1.44.0](#to-1440)
 - [To 1.43.0](#to-1430)
   - [To 1.43.0 (unreleased): runtime settings (REQ-RUNTIME-004)](#to-1430-unreleased-runtime-settings-req-runtime-004)
 - [To 1.42.0](#to-1420)
@@ -155,6 +156,24 @@ composer update nowo-tech/uptime-monitor-bundle
 ```
 
 ## Unreleased
+
+## To 1.44.0
+
+From **1.43.0**: `composer update nowo-tech/uptime-monitor-bundle nowo-tech/ui-kit-bundle`, then `assets:install`. No schema change.
+Requires `nowo-tech/ui-kit-bundle` `^2.86` (the floor was `^2.68`).
+
+- **Card actions** (UiKit 2.86 CARD-PRIMARY): the table dashboard's monitors card carries *New monitor* and the tenant
+  summary's services card carries *Go to monitors*, each the page header's own action drawn again (same instance: one
+  gate, same opener, same disabled reason). Test ids: the copies are `uptime-monitor-new-card` and
+  `uptime-summary-monitors-card`; the header ones are unchanged (`uptime-monitor-new`) or new (`uptime-summary-monitors`,
+  the summary page header now has *Go to monitors*).
+- **Empty states**: the empty monitors list and the empty summary sit inside their card. A host or e2e that clicked the
+  empty state's button (`uptime-monitor-new` inside `uptime-monitors-empty`) now uses `uptime-monitor-new-card`; the
+  summary empty state's *Go to monitors* is `uptime-summary-monitors-card`. When the card has no copy (`web_ui.dashboard.new_monitor:
+  hidden`, or `new_monitor` left out of `web_ui.dashboard.actions`) the monitors empty state keeps its own *New monitor*.
+- A host that overrides `dashboard/_table_view.html.twig` or `summary/index.html.twig` passes
+  `primary_actions: nowo_ui_card_primary_actions(page, 'monitors')` (`'services'` on the summary) to its `card` partial; the
+  `page` object is a `DashboardPage` with `primaryCard` and `cardPrimaryAction: true`.
 
 ## To 1.43.0
 

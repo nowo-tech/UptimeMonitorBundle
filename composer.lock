@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "f8aa35e312a10da7aaa92229d367e842",
+    "content-hash": "18e821ee11101e6b642cff2977d2bab1",
     "packages": [
         {
             "name": "doctrine/collections",
@@ -1264,16 +1264,16 @@
         },
         {
             "name": "nowo-tech/ui-kit-bundle",
-            "version": "v2.83.0",
+            "version": "v2.86.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/nowo-tech/UiKitBundle.git",
-                "reference": "bcf299711c064446ef3b25b1de98280cf7e7063d"
+                "reference": "7e95583750f98b9cb0730e62e2a271b8d7d4d9e1"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/bcf299711c064446ef3b25b1de98280cf7e7063d",
-                "reference": "bcf299711c064446ef3b25b1de98280cf7e7063d",
+                "url": "https://api.github.com/repos/nowo-tech/UiKitBundle/zipball/7e95583750f98b9cb0730e62e2a271b8d7d4d9e1",
+                "reference": "7e95583750f98b9cb0730e62e2a271b8d7d4d9e1",
                 "shasum": ""
             },
             "require": {
@@ -1307,6 +1307,7 @@
                 "symfony/dom-crawler": "^7.4 || ^8.0",
                 "symfony/form": "^7.4 || ^8.0",
                 "symfony/http-client": "^7.4 || ^8.0",
+                "symfony/security-core": "^7.4 || ^8.0",
                 "symfony/validator": "^7.4 || ^8.0",
                 "symfony/yaml": "^7.4 || ^8.0",
                 "vincentlanglet/twig-cs-fixer": "^3.0 || ^4.0"
@@ -1316,6 +1317,7 @@
                 "phpunit/phpunit": "UI bundles: require-dev, to run Nowo\\UiKitBundle\\Test\\PageContractTestCase (REQ-UI-003 contract test)",
                 "symfony/form": "For the optional AppearanceType / AppearancePaletteType forms (appearance SPI)",
                 "symfony/http-client": "For the optional release_check feature (GitHub release-version dialog)",
+                "symfony/security-core": "The header actions slot passes the authenticated user (UserInterface) to providers; add symfony/security-bundle for the token storage. Without them the viewer is null.",
                 "symfony/ux-icons": "For icon_set: ux_icon in row actions and icons",
                 "symfony/validator": "Colour validation in the optional appearance forms"
             },
@@ -1363,8 +1365,8 @@
                 "issues": "https://github.com/nowo-tech/UiKitBundle/issues",
                 "source": "https://github.com/nowo-tech/UiKitBundle"
             },
-            "time": "2026-12-13T16:37:00+00:00",
-            "published-time": "2026-12-13T16:40:46+00:00"
+            "time": "2026-12-15T13:11:23+00:00",
+            "published-time": "2026-12-15T13:15:41+00:00"
         },
         {
             "name": "psr/cache",

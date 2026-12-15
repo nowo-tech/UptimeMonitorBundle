@@ -58,6 +58,13 @@ final class SummaryControllerTest extends TestCase
         $page = $this->renderedContext['page'];
         self::assertInstanceOf(DashboardPage::class, $page);
         self::assertSame('uptime-summary-public', $page->header->actions[0]->attributes['data-testid']);
+        // Go to monitors: the page's action, marked for the services card (UiKit 2.86); the empty state has no button.
+        self::assertSame('uptime-summary-monitors', $page->header->actions[1]->attributes['data-testid']);
+        self::assertTrue($page->header->actions[1]->cardPrimary);
+        self::assertSame('services', $page->primaryCard);
+        self::assertTrue($page->cardPrimaryAction);
+        self::assertSame($page->header->actions[1], $page->cardPrimaryActions('services')[0]);
+        self::assertNull($this->renderedContext['summary_empty']->action);
     }
 
     public function testNoPublicPageLinkWhenItIsPrivateOrOff(): void
@@ -71,7 +78,7 @@ final class SummaryControllerTest extends TestCase
             $controller->index('main');
 
             self::assertNull($this->renderedContext['public_url']);
-            self::assertSame([], $this->renderedContext['page']->header->actions);
+            self::assertSame(['uptime-summary-monitors'], array_map(static fn ($action): string => (string) $action->attributes['data-testid'], $this->renderedContext['page']->header->actions));
         }
     }
 

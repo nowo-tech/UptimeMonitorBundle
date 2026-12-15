@@ -143,6 +143,10 @@ final class UptimeActionsTest extends TestCase
         $all = $this->actions($this->tenantChecker(true, true));
         self::assertSame(['uptime-dashboard-settings', 'uptime-dashboard-status-page', 'uptime-monitor-new'], $this->testIds($all->dashboardHeader('main')));
 
+        $newMonitor = array_values(array_filter($all->dashboardHeader('main'), static fn (Action $action): bool => $action->attributes['data-testid'] === 'uptime-monitor-new'))[0];
+        self::assertTrue($newMonitor->cardPrimary);
+        self::assertFalse($all->newMonitor('main')?->cardPrimary);
+
         $chosen = $this->actions($this->tenantChecker(true, true), webUi: ['dashboard' => ['actions' => ['new_monitor', 'unknown']]]);
         self::assertSame(['uptime-monitor-new'], $this->testIds($chosen->dashboardHeader('main')));
 

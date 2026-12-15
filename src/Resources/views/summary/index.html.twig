@@ -4,6 +4,8 @@
   tenant_slug, rows (list<{monitor, latest}>: active monitors, groups and paused ones left out), counts (down,
   degraded, unknown, up), overall_status (operational | degraded | major | unknown), public_url, summary_empty
   (View\EmptyState with the way to the monitors).
+  Since 1.44.0: Go to monitors is the page's action (cardPrimary, UiKit 2.86) and the services card's header carries the same
+  instance again; the empty state sits inside that card and has no button of its own.
   Data block filled: nowo_ui_dashboard_cards (the facts — n of m operational, the others by status — and the monitors).
 #}
 {% extends '@NowoUiKit/page/dashboard.html.twig' %}
@@ -24,8 +26,10 @@
     {% set _tones = {up: 'success', down: 'danger', degraded: 'warning', unknown: 'neutral'} %}
     <div class="uptime-summary" data-testid="uptime-summary-body">
         {% if rows is empty %}
+            {#- Since 1.44.0 (UiKit 2.86 CARD-PRIMARY): the empty state sits inside the services card, whose header keeps Go to monitors. -#}
             <div data-testid="uptime-summary-empty">
-                {{ include(nowo_ui_partial('empty', _b), {empty: summary_empty, bundle: _b}, false) }}
+                {% set _empty_body %}{{ include(nowo_ui_partial('empty', _b), {empty: summary_empty, embedded: true, bundle: _b}, false) }}{% endset %}
+                {{ include(nowo_ui_partial('card', _b), {body: _empty_body, primary_actions: nowo_ui_card_primary_actions(page, 'services'), bundle: _b}, false) }}
             </div>
         {% else %}
             <section class="uptime-status-services {{ nowo_ui_class('card', _b) }}"{{ nowo_ui_attrs('card', _b) }}>
@@ -40,6 +44,10 @@
                             {% endif %}
                         {% endfor %}
                     </ul>
+                    {#- Since 1.44.0 (UiKit 2.86 CARD-PRIMARY): Go to monitors, the page header's action drawn again (`<testid>-card`). -#}
+                    {% for _action in nowo_ui_card_primary_actions(page, 'services') %}
+                        {{ include(nowo_ui_partial('action', _b), {action: _action, context: 'toolbar', card_copy: true, bundle: _b}, false) }}
+                    {% endfor %}
                 </header>
                 <div class="{{ nowo_ui_class('card_body', _b) }}">
                     <ul class="uptime-status-list">

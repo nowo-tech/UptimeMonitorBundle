@@ -670,10 +670,17 @@ final class PageContractTest extends PageContractTestCase
         self::assertStringContainsString('data-testid="uptime-events-pagination"', $table);
         self::assertStringContainsString('<p class="host-section">Shared with Ana</p>', $table);
         self::assertStringContainsString('data-uptime-monitor-form-modal', $table);
+        // UiKit 2.86 CARD-PRIMARY: New monitor is in the page header and, as the same action, in the monitors card.
+        self::assertStringContainsString('data-testid="uptime-monitor-new"', $table);
+        self::assertStringContainsString('data-testid="uptime-monitor-new-card"', $table);
+        self::assertMatchesRegularExpression('#<div class="uptime-dashboard-monitors uptime-phone-list" data-testid="uptime-monitors">\s*<section[^>]*>\s*<header[^>]*>.*uptime-monitor-new-card#s', $table);
 
         $empty = $this->renderPage(new PageFixture(self::VIEWS . 'dashboard/index.html.twig', PageFixtures::dashboardTable(true)))->html;
         self::assertStringContainsString('data-testid="uptime-monitors-empty"', $empty);
         self::assertStringContainsString('No monitors yet', $empty);
+        // The empty list sits inside the card, whose header keeps New monitor; the empty state has no button.
+        self::assertMatchesRegularExpression('#data-testid="uptime-monitors-empty">\s*<section[^>]*>\s*<header[^>]*>.*uptime-monitor-new-card.*nowo-ui-empty--embedded#s', $empty);
+        self::assertSame(1, substr_count($empty, 'data-testid="uptime-monitor-new-card"'));
         self::assertStringNotContainsString('data-testid="uptime-events"', $empty);
 
         $show = $this->renderPage(new PageFixture(self::VIEWS . 'monitor/show.html.twig', PageFixtures::monitorShowPaged()))->html;
@@ -741,6 +748,9 @@ final class PageContractTest extends PageContractTestCase
 
         $empty = $this->renderPage(new PageFixture(self::VIEWS . 'summary/index.html.twig', PageFixtures::summary(true)))->html;
         self::assertStringContainsString('data-testid="uptime-summary-empty"', $empty);
+        self::assertMatchesRegularExpression('#data-testid="uptime-summary-empty">\s*<section[^>]*>\s*<header[^>]*>.*uptime-summary-monitors-card.*nowo-ui-empty--embedded#s', $empty);
+        self::assertStringContainsString('data-testid="uptime-summary-monitors"', $summary);
+        self::assertMatchesRegularExpression('#uptime-status-services.*<header.*uptime-summary-monitors-card.*uptime-status-list#s', $summary);
         self::assertStringContainsString('Go to monitors', $empty);
 
         $tags = $this->renderPage(new PageFixture(self::VIEWS . 'settings/tags.html.twig', PageFixtures::settingsPages(false, true)['tags']))->html;

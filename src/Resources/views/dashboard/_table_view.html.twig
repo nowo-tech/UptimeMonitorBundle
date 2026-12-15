@@ -5,7 +5,10 @@
   responsive table (name and type, target, status — "not checked yet" until the first check —, 24 h uptime, last
   check, interval, the row actions of UptimeActions in one square kebab menu (1.37); ONE shared confirm dialog
   `uptime-monitor-confirm` for every row Delete, never one per row); a card with the latest checks, newest first, one web_ui.per_page
-  page; the empty state (with New monitor) when there is no monitor. Variables (DashboardController): monitor_rows,
+  page; the empty state (inside the monitors card) when there is no monitor. Since 1.44.0 (UiKit 2.86 CARD-PRIMARY) the
+  monitors card header carries New monitor, the page header's action drawn again (`uptime-monitor-new-card`); the empty
+  state keeps its own New monitor only when the card has no copy (`web_ui.dashboard.new_monitor: hidden`, or New monitor not in
+  `web_ui.dashboard.actions`). Variables (DashboardController): monitor_rows,
   monitor_row_actions (monitor id => list<Action>), monitor_targets (monitor id => target, secrets masked),
   dashboard_empty (EmptyState), dashboard_header (tenant | monitors), stats, events_page, events_pagination, tenant_slug, page.
   Since 1.24 (MUX-21, MUX-101) both tables carry the phone layout hooks (uptime-phone-list on the card wrapper,
@@ -17,8 +20,19 @@
 {% set _badge = {up: 'badge_success', down: 'badge_danger', degraded: 'badge_warning'} %}
 <div class="uptime-dashboard-table" data-uptime-dashboard-table data-testid="uptime-dashboard-table">
     {% if monitor_rows is empty %}
-        <div data-testid="uptime-monitors-empty">
-            {{ include(nowo_ui_partial('empty', _b), {empty: dashboard_empty, bundle: _b}, false) }}
+        {#- Since 1.44.0 (Beacon UM-8, UiKit 2.86 CARD-PRIMARY): the empty list sits inside the monitors card, whose header keeps
+            New monitor (the page's action, drawn again: same instance, one gate, same dialog; test id `uptime-monitor-new-card`). -#}
+        {% set _empty_primary = nowo_ui_card_primary_actions(page, 'monitors') %}
+        <div class="uptime-dashboard-monitors" data-testid="uptime-monitors-empty">
+            {% set _empty_body %}
+                {{ include(nowo_ui_partial('empty', _b), {empty: _empty_primary is empty ? dashboard_empty : dashboard_empty_bare|default(dashboard_empty), embedded: true, bundle: _b}, false) }}
+            {% endset %}
+            {{ include(nowo_ui_partial('card', _b), {
+                title: dashboard_header|default('tenant') == 'monitors' ? null : {key: 'dashboard.table.title', domain: 'NowoUptimeMonitorBundle'},
+                body: _empty_body,
+                primary_actions: _empty_primary,
+                bundle: _b,
+            }, false) }}
         </div>
     {% else %}
         {% set _monitors %}
@@ -115,6 +129,7 @@
             {{ include(nowo_ui_partial('card', _b), {
                 title: dashboard_header|default('tenant') == 'monitors' ? null : {key: 'dashboard.table.title', domain: 'NowoUptimeMonitorBundle'},
                 body: _monitors,
+                primary_actions: nowo_ui_card_primary_actions(page, 'monitors'),
                 bundle: _b,
             }, false) }}
         </div>
