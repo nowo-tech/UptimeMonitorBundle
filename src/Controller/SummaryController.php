@@ -64,17 +64,22 @@ final class SummaryController extends AbstractController
 
         $rows      = $this->summary->rows($tenantSlug);
         $publicUrl = $this->publicUrl($tenant);
+        // Since 1.44.0 (Beacon UM-8, UiKit 2.86 CARD-PRIMARY): Go to monitors is the page's action and, as the same instance,
+        // the services card's (`uptime-summary-monitors-card`); the empty state has the hint only.
+        $goMonitors = new Action('view', UptimePages::label('summary.go_monitors'), $this->generateUrl('nowo_uptime_dashboard', ['tenantSlug' => $tenantSlug]), attributes: ['data-testid' => 'uptime-summary-monitors'], cardPrimary: true);
 
         return $this->render($this->pages->template('summary', '@NowoUptimeMonitorBundle/summary/index.html.twig'), $this->pages->context([
             'page' => new DashboardPage(
                 new PageHeader(
                     UptimePages::label('summary.title'),
                     null,
-                    $publicUrl === null ? [] : [new Action('view', UptimePages::label('summary.public_page'), $publicUrl, attributes: ['target' => '_blank', 'rel' => 'noopener', 'data-testid' => 'uptime-summary-public'])],
+                    [...($publicUrl === null ? [] : [new Action('view', UptimePages::label('summary.public_page'), $publicUrl, attributes: ['target' => '_blank', 'rel' => 'noopener', 'data-testid' => 'uptime-summary-public'])]), $goMonitors],
                 ),
                 bundle: UptimePages::BUNDLE,
                 layout: $this->pages->layout(),
                 attributes: ['data-testid' => 'uptime-summary'],
+                primaryCard: 'services',
+                cardPrimaryAction: true,
             ),
             'tenant'         => $tenant,
             'tenant_slug'    => $tenantSlug,
@@ -85,7 +90,6 @@ final class SummaryController extends AbstractController
             'summary_empty'  => new EmptyState(
                 UptimePages::label('summary.empty_title'),
                 UptimePages::label('summary.empty'),
-                Action::view($this->generateUrl('nowo_uptime_dashboard', ['tenantSlug' => $tenantSlug]), UptimePages::label('summary.go_monitors')),
             ),
         ]));
     }

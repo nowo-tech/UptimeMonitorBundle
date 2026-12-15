@@ -201,10 +201,12 @@ final class PageFixtures
                 new PageHeader('Main', null, [
                     new Action('custom', UptimePages::label('dashboard.settings'), '/main/settings', icon: 'config'),
                     new Action('view', UptimePages::label('dashboard.status_page'), '/status/main'),
-                    new Action('create', UptimePages::label('monitor.new'), '/main/monitors/new', variant: 'primary', attributes: ['data-monitor-form-open' => true, 'data-monitor-form-url' => '/main/monitors/new', 'data-monitor-form-return' => 'dashboard']),
+                    new Action('create', UptimePages::label('monitor.new'), '/main/monitors/new', variant: 'primary', attributes: ['data-monitor-form-open' => true, 'data-monitor-form-url' => '/main/monitors/new', 'data-monitor-form-return' => 'dashboard', 'data-testid' => 'uptime-monitor-new'], cardPrimary: true),
                 ]),
                 bundle: UptimePages::BUNDLE,
                 attributes: ['data-testid' => 'uptime-dashboard'],
+                primaryCard: 'monitors',
+                cardPrimaryAction: true,
             ),
             'tenant'                   => $tenant,
             'tenant_slug'              => self::SLUG,
@@ -253,11 +255,12 @@ final class PageFixtures
                     id: 'uptime-monitor-delete-7',
                 ), UptimePages::label('monitor.delete_short')),
             ]],
-            'monitor_targets'   => [7 => 'https://example.com/health'],
-            'dashboard_empty'   => new EmptyState(UptimePages::label('dashboard.empty.title'), UptimePages::label('dashboard.no_monitors'), Action::create('/main/monitors/new', UptimePages::label('monitor.new'))),
-            'events_page'       => $context['events'],
-            'events_pagination' => new Pagination(1, 1, 2, 2, 'nowo_uptime_dashboard', routeParams: ['tenantSlug' => self::SLUG]),
-            'page_sections'     => ['before' => [], 'after' => [['template' => 'host/_section.html.twig', 'context' => ['note' => 'Shared with Ana']]]],
+            'monitor_targets'      => [7 => 'https://example.com/health'],
+            'dashboard_empty'      => new EmptyState(UptimePages::label('dashboard.empty.title'), UptimePages::label('dashboard.no_monitors'), Action::create('/main/monitors/new', UptimePages::label('monitor.new'))),
+            'dashboard_empty_bare' => new EmptyState(UptimePages::label('dashboard.empty.title'), UptimePages::label('dashboard.no_monitors')),
+            'events_page'          => $context['events'],
+            'events_pagination'    => new Pagination(1, 1, 2, 2, 'nowo_uptime_dashboard', routeParams: ['tenantSlug' => self::SLUG]),
+            'page_sections'        => ['before' => [], 'after' => [['template' => 'host/_section.html.twig', 'context' => ['note' => 'Shared with Ana']]]],
         ] + $context;
     }
 
@@ -541,9 +544,11 @@ final class PageFixtures
 
         return [
             'page' => new DashboardPage(
-                new PageHeader(UptimePages::label('summary.title'), null, $empty ? [] : [new Action('view', UptimePages::label('summary.public_page'), 'https://example.test/status/main', attributes: ['target' => '_blank', 'rel' => 'noopener'])]),
+                new PageHeader(UptimePages::label('summary.title'), null, [...($empty ? [] : [new Action('view', UptimePages::label('summary.public_page'), 'https://example.test/status/main', attributes: ['target' => '_blank', 'rel' => 'noopener'])]), new Action('view', UptimePages::label('summary.go_monitors'), '/main', attributes: ['data-testid' => 'uptime-summary-monitors'], cardPrimary: true)]),
                 bundle: UptimePages::BUNDLE,
                 attributes: ['data-testid' => 'uptime-summary'],
+                primaryCard: 'services',
+                cardPrimaryAction: true,
             ),
             'tenant'         => self::tenant(),
             'tenant_slug'    => self::SLUG,
@@ -551,7 +556,7 @@ final class PageFixtures
             'counts'         => $empty ? ['down' => 0, 'degraded' => 0, 'unknown' => 0, 'up' => 0] : ['down' => 1, 'degraded' => 0, 'unknown' => 1, 'up' => 0],
             'overall_status' => $empty ? 'unknown' : 'major',
             'public_url'     => $empty ? null : 'https://example.test/status/main',
-            'summary_empty'  => new EmptyState(UptimePages::label('summary.empty_title'), UptimePages::label('summary.empty'), Action::view('/main', UptimePages::label('summary.go_monitors'))),
+            'summary_empty'  => new EmptyState(UptimePages::label('summary.empty_title'), UptimePages::label('summary.empty')),
         ] + self::shared();
     }
 

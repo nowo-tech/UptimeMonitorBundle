@@ -17,6 +17,18 @@ test.describe('Uptime Monitor demo', () => {
     await expect(page.getByRole('searchbox', { name: 'Search monitors' }).or(page.getByLabel('Search monitors'))).toBeVisible();
   });
 
+  test('summary: Go to monitors is in the page header and in the services card (1.44.0, UM-8)', async ({ page }) => {
+    await page.goto(`/uptime/${TENANT}/summary`);
+    const card = page.locator('.uptime-status-services');
+    const copy = card.getByTestId('uptime-summary-monitors-card');
+    await expect(copy).toBeVisible();
+    // Inside the card that holds the services list (the table region of this page), and the header keeps the original.
+    expect(await copy.evaluate((el) => !!el.closest('.uptime-status-services')?.querySelector('.uptime-status-list'))).toBe(true);
+    await expect(page.getByTestId('uptime-summary-monitors').first()).toBeVisible();
+    await copy.click();
+    await expect(page).toHaveURL(new RegExp(`/uptime/${TENANT}/?$`));
+  });
+
   test('creates an HTTP monitor and opens its detail page', async ({ page }) => {
     const name = `E2E probe ${Date.now()}`;
     await page.goto(`/uptime/${TENANT}/monitors/new`);

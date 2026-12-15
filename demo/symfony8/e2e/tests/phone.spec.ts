@@ -22,6 +22,18 @@ async function openTableDashboard(page: Page): Promise<boolean> {
 }
 
 test.describe('phone layout (390 x 844)', () => {
+  test('1.44.0 (UM-8): New monitor is also in the monitors card, inside the table region', async ({ page }) => {
+    test.skip(!(await openTableDashboard(page)), 'the demo serves the tree dashboard (run make test-e2e-phone)');
+
+    const card = page.getByTestId('uptime-monitors');
+    const copy = card.getByTestId('uptime-monitor-new-card');
+    await expect(copy).toBeVisible();
+    // The card's header holds the copy above the table; the page header keeps the original (same label).
+    expect(await copy.evaluate((el) => !!el.closest('[data-nowo-ui-card]')?.querySelector('[data-testid="uptime-monitors-table"]'))).toBe(true);
+    await expect(page.getByTestId('uptime-monitor-new').first()).toBeVisible();
+    await expect(copy).toHaveText((await page.getByTestId('uptime-monitor-new').first().innerText()).trim());
+  });
+
   test('MUX-21: the monitors list stacks status, name and meta with no horizontal overflow', async ({ page }, testInfo) => {
     test.skip(!(await openTableDashboard(page)), 'the demo serves the tree dashboard (run make test-e2e-phone)');
 

@@ -245,8 +245,10 @@ final class DashboardController extends AbstractController
             'monitor_row_actions' => $actions,
             'monitor_targets'     => $targets,
             'dashboard_empty'     => new EmptyState(UptimePages::label('dashboard.empty.title'), UptimePages::label('dashboard.no_monitors'), $this->actions?->newMonitor($tenantSlug)),
-            'events_page'         => array_slice($events, ($pager->page - 1) * $perPage, $perPage),
-            'events_pagination'   => $pager,
+            // Since 1.44.0: the same empty state without its button, for a monitors card whose header carries New monitor.
+            'dashboard_empty_bare' => new EmptyState(UptimePages::label('dashboard.empty.title'), UptimePages::label('dashboard.no_monitors')),
+            'events_page'          => array_slice($events, ($pager->page - 1) * $perPage, $perPage),
+            'events_pagination'    => $pager,
         ];
     }
 
@@ -272,6 +274,8 @@ final class DashboardController extends AbstractController
             bundle: UptimePages::BUNDLE,
             layout: $this->pages->layout(),
             attributes: ['data-testid' => 'uptime-dashboard'],
+            primaryCard: 'monitors',
+            cardPrimaryAction: true,
         );
     }
 
@@ -295,7 +299,7 @@ final class DashboardController extends AbstractController
             'data-monitor-form-url'    => $newUrl,
             'data-monitor-form-return' => 'dashboard',
             'data-testid'              => 'uptime-monitor-new',
-        ]);
+        ], cardPrimary: true);
 
         return $actions;
     }

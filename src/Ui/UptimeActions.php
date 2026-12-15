@@ -94,7 +94,8 @@ final readonly class UptimeActions
 
     /**
      * Dashboard header actions in the `web_ui.dashboard.actions` order: Settings (settings managers), Status page
-     * (when the status page is enabled) and New monitor (monitor managers).
+     * (when the status page is enabled) and New monitor (monitor managers). New monitor is marked `cardPrimary` (since
+     * 1.44.0, UiKit 2.86): the monitors card draws the same instance again (`uptime-monitor-new-card`).
      *
      * @return list<Action>
      */
@@ -106,7 +107,7 @@ final readonly class UptimeActions
             $action = match ($key) {
                 'settings'    => $this->canManageSettings($tenantSlug) && $this->sections->first($tenantSlug) !== null ? new Action('custom', UptimePages::label('dashboard.settings'), $this->urls->generate('nowo_uptime_settings_index', ['tenantSlug' => $tenantSlug]), icon: 'config', attributes: ['data-testid' => 'uptime-dashboard-settings']) : null,
                 'status_page' => ($this->statusPage['enabled'] ?? true) ? new Action('view', UptimePages::label('dashboard.status_page'), $this->urls->generate('nowo_uptime_status_page', ['tenantSlug' => $tenantSlug]), attributes: ['data-testid' => 'uptime-dashboard-status-page']) : null,
-                'new_monitor' => $this->newMonitorPlacement() === 'header' ? $this->newMonitor($tenantSlug) : null,
+                'new_monitor' => $this->newMonitorPlacement() === 'header' ? $this->newMonitor($tenantSlug)?->withCardPrimary() : null,
                 default       => null,
             };
             if ($action instanceof Action) {
