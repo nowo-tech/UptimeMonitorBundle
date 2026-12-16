@@ -16,6 +16,7 @@ use Psr\Log\NullLogger;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
+use Symfony\Component\Lock\LockFactory;
 use Throwable;
 
 use function ceil;
@@ -38,11 +39,21 @@ use function sprintf;
  * The claim lasts the interval, at least twice the request timeout plus {@see self::LEASE_MARGIN_SECONDS}
  * ({@see self::leaseSeconds()}). A monitor another process claimed is skipped; a monitor whose check fails stays
  * claimed until that time, so it never heads every scan. Consumers need synchronised clocks (NTP).
+ *
+ * Since 1.45 (Beacon spec 298 FR-008), with `scheduler.lock` set, a scan also takes a non-blocking lock of that factory
+ * ({@see self::LOCK_KEY}): a scan that finds it held (another pod, a cron command during a Scheduler tick) is skipped
+ * with a log line, the running scan covers the due monitors.
  */
 final readonly class DueChecksRunner
 {
     /** Seconds added to twice the request timeout for the claim's lease (since 1.29). */
     public const LEASE_MARGIN_SECONDS = 30;
+
+    /** Lock key of one scan (since 1.45); distinct from the schedule's key, which the Scheduler worker keeps while it lives. */
+    public const LOCK_KEY = 'nowo_uptime_monitor.run_due_checks';
+
+    /** Lifetime of the scan lock when `checks.max_scan_seconds` is 0 (no budget). */
+    private const UNBOUNDED_LOCK_TTL_SECONDS = 900;
 
     /**
      * @param MonitorRepository $monitorRepository Finds the due monitors of enabled tenants
@@ -52,6 +63,7 @@ final readonly class DueChecksRunner
      * @param int $maxScanSeconds Time budget of one scan (`checks.max_scan_seconds`, default 300, 0 = none)
      * @param LoggerInterface $logger Receives isolated monitor failures and budget stops
      * @param ManagerRegistry|null $registry Resets a closed entity manager and reschedules the failing monitor
+     * @param LockFactory|null $lockFactory Factory of `scheduler.lock` (null = scans are not serialised across processes)
      */
     public function __construct(
         private MonitorRepository $monitorRepository,
@@ -63,6 +75,7 @@ final readonly class DueChecksRunner
         private int $maxScanSeconds = 300,
         private LoggerInterface $logger = new NullLogger(),
         private ?ManagerRegistry $registry = null,
+        private ?LockFactory $lockFactory = null,
     ) {
     }
 
@@ -79,6 +92,26 @@ final readonly class DueChecksRunner
             return 0;
         }
 
+        if (!$this->lockFactory instanceof LockFactory) {
+            return $this->scan($now);
+        }
+
+        $lock = $this->lockFactory->createLock(self::LOCK_KEY, $this->maxScanSeconds > 0 ? $this->maxScanSeconds + self::LEASE_MARGIN_SECONDS : self::UNBOUNDED_LOCK_TTL_SECONDS);
+        if (!$lock->acquire()) {
+            $this->logger->info('Uptime due-check scan skipped: another process holds the scan lock', ['bundle' => 'NowoUptimeMonitorBundle']);
+
+            return 0;
+        }
+
+        try {
+            return $this->scan($now);
+        } finally {
+            $lock->release();
+        }
+    }
+
+    private function scan(?DateTimeImmutable $now): int
+    {
         $now ??= $this->clock->now();
         $started = $this->clock->now()->getTimestamp();
         $count   = 0;

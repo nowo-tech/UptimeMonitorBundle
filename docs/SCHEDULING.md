@@ -30,6 +30,12 @@ php bin/console messenger:consume scheduler_uptime_monitor --time-limit=3600 --m
 | Native Symfony integration | Requires a long-running worker |
 | Dispatches `RunDueChecksMessage` | Needs `symfony/messenger` |
 
+## Several pods (1.45)
+
+Set `nowo_uptime_monitor.scheduler.lock: true` (or a lock factory service id) so the schedule takes a lock from a shared
+store (Redis): only one scheduler process dispatches each tick, and a due-check scan that overlaps another one is
+skipped with a log line. See [CONFIGURATION.md](CONFIGURATION.md#scheduler-lock-145).
+
 ## Alternative: system cron
 
 ```cron
