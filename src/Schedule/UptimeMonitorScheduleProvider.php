@@ -27,11 +27,17 @@ final readonly class UptimeMonitorScheduleProvider implements ScheduleProviderIn
     /**
      * @param array<string, mixed> $schedulerConfig
      * @param LockFactory|null $lockFactory Factory of `scheduler.lock` (null = the schedule is not locked)
+     * @param int $maxScanSeconds `checks.max_scan_seconds`: part of the schedule lock's lifetime
+     * @param float $maxTimeoutSeconds `checks.max_timeout_seconds`: part of the schedule lock's lifetime
      */
     public function __construct(
         #[Autowire('%nowo_uptime_monitor.scheduler%')]
         private array $schedulerConfig,
         private ?LockFactory $lockFactory = null,
+        #[Autowire('%nowo_uptime_monitor.checks.max_scan_seconds%')]
+        private int $maxScanSeconds = 300,
+        #[Autowire('%nowo_uptime_monitor.checks.max_timeout_seconds%')]
+        private float $maxTimeoutSeconds = 60.0,
     ) {
     }
 
@@ -55,7 +61,7 @@ final readonly class UptimeMonitorScheduleProvider implements ScheduleProviderIn
         $schedule->add(RecurringMessage::every($tick, new RunDueChecksMessage()));
 
         if ($this->lockFactory instanceof LockFactory) {
-            $schedule->lock($this->lockFactory->createLock(self::LOCK_KEY));
+            $schedule->lock($this->lockFactory->createLock(self::LOCK_KEY, max(300.0, $this->maxScanSeconds + $this->maxTimeoutSeconds + 60)));
         }
 
         return $schedule;

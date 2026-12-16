@@ -8,6 +8,7 @@ use Nowo\UptimeMonitorBundle\Message\RunDueChecksMessage;
 use Nowo\UptimeMonitorBundle\Schedule\UptimeMonitorScheduleProvider;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use ReflectionProperty;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\LockFactory;
 use Symfony\Component\Lock\LockInterface;
@@ -60,6 +61,25 @@ final class UptimeMonitorScheduleProviderTest extends TestCase
         self::assertInstanceOf(LockInterface::class, $provider->getSchedule()->getLock());
         // A new lock per call: no state is kept between schedules (worker mode).
         self::assertNotSame($provider->getSchedule()->getLock(), $provider->getSchedule()->getLock());
+    }
+
+    public function testTheScheduleLockOutlivesALongScan(): void
+    {
+        $config = ['enabled' => true, 'mode' => 'scheduler'];
+
+        // 300 + 60 + 60 = 420 is above the 300 floor.
+        $default = (new UptimeMonitorScheduleProvider($config, new LockFactory(new InMemoryStore())))->getSchedule()->getLock();
+        self::assertSame(420.0, $this->ttl($default));
+
+        $short = (new UptimeMonitorScheduleProvider($config, new LockFactory(new InMemoryStore()), 10, 5.0))->getSchedule()->getLock();
+        self::assertSame(300.0, $this->ttl($short));
+    }
+
+    private function ttl(?LockInterface $lock): float
+    {
+        self::assertInstanceOf(LockInterface::class, $lock);
+
+        return (float) (new ReflectionProperty($lock, 'ttl'))->getValue($lock);
     }
 
     public function testAnEmptyScheduleIsNotLocked(): void

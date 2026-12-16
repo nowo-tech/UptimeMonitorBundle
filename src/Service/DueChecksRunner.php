@@ -17,6 +17,7 @@ use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\LockInterface;
 use Throwable;
 
 use function ceil;
@@ -55,6 +56,9 @@ final readonly class DueChecksRunner
     /** Lifetime of the scan lock when `checks.max_scan_seconds` is 0 (no budget). */
     private const UNBOUNDED_LOCK_TTL_SECONDS = 900;
 
+    /** Seconds added to the scan budget and the longest check in the scan lock's lifetime (since 1.45). */
+    private const LOCK_MARGIN_SECONDS = 30;
+
     /**
      * @param MonitorRepository $monitorRepository Finds the due monitors of enabled tenants
      * @param CheckExecutorService $checkExecutor Runs and stores one check
@@ -64,6 +68,7 @@ final readonly class DueChecksRunner
      * @param LoggerInterface $logger Receives isolated monitor failures and budget stops
      * @param ManagerRegistry|null $registry Resets a closed entity manager and reschedules the failing monitor
      * @param LockFactory|null $lockFactory Factory of `scheduler.lock` (null = scans are not serialised across processes)
+     * @param float $maxTimeoutSeconds `checks.max_timeout_seconds`: the longest single check, part of the scan lock's lifetime
      */
     public function __construct(
         private MonitorRepository $monitorRepository,
@@ -76,6 +81,8 @@ final readonly class DueChecksRunner
         private LoggerInterface $logger = new NullLogger(),
         private ?ManagerRegistry $registry = null,
         private ?LockFactory $lockFactory = null,
+        #[Autowire('%nowo_uptime_monitor.checks.max_timeout_seconds%')]
+        private float $maxTimeoutSeconds = 60.0,
     ) {
     }
 
@@ -96,7 +103,10 @@ final readonly class DueChecksRunner
             return $this->scan($now);
         }
 
-        $lock = $this->lockFactory->createLock(self::LOCK_KEY, $this->maxScanSeconds > 0 ? $this->maxScanSeconds + self::LEASE_MARGIN_SECONDS : self::UNBOUNDED_LOCK_TTL_SECONDS);
+        // The budget is checked before each monitor, so the last check can run up to max_timeout_seconds past it; the lock
+        // is also refreshed before each monitor (see scan()).
+        $ttl  = $this->maxScanSeconds > 0 ? $this->maxScanSeconds + $this->maxTimeoutSeconds + self::LOCK_MARGIN_SECONDS : self::UNBOUNDED_LOCK_TTL_SECONDS;
+        $lock = $this->lockFactory->createLock(self::LOCK_KEY, $ttl);
         if (!$lock->acquire()) {
             $this->logger->info('Uptime due-check scan skipped: another process holds the scan lock', ['bundle' => 'NowoUptimeMonitorBundle']);
 
@@ -104,13 +114,21 @@ final readonly class DueChecksRunner
         }
 
         try {
-            return $this->scan($now);
+            return $this->scan($now, $lock, $ttl);
         } finally {
-            $lock->release();
+            try {
+                $lock->release();
+            } catch (Throwable $e) {
+                // A failing release must not hide the scan's own exception; the lock expires on its own.
+                $this->logger->warning('Uptime due-check scan lock could not be released: {error}', [
+                    'bundle' => 'NowoUptimeMonitorBundle',
+                    'error'  => $e::class,
+                ]);
+            }
         }
     }
 
-    private function scan(?DateTimeImmutable $now): int
+    private function scan(?DateTimeImmutable $now, ?LockInterface $lock = null, float $ttl = 0.0): int
     {
         $now ??= $this->clock->now();
         $started = $this->clock->now()->getTimestamp();
@@ -125,6 +143,11 @@ final readonly class DueChecksRunner
                     'executed' => $count,
                 ]);
                 break;
+            }
+
+            // Keep the lock alive through a long scan: refresh when less than half of its lifetime is left.
+            if ($lock instanceof LockInterface && ($lock->getRemainingLifetime() ?? $ttl) < $ttl / 2) {
+                $lock->refresh();
             }
 
             if ($reset) {

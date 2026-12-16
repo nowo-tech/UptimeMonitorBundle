@@ -481,6 +481,11 @@ When set:
 - every due-check scan (`nowo:uptime:run-due-checks` and `RunDueChecksMessage`) takes a non-blocking lock keyed
   `nowo_uptime_monitor.run_due_checks`; a scan that finds it held is skipped with an `info` log line.
 
+Lock lifetimes: the scan lock lives `checks.max_scan_seconds + checks.max_timeout_seconds + 30` s (900 s when the budget
+is 0) and is refreshed before each monitor once less than half of it is left; a failing release is logged and never hides
+the scan's own error. The schedule lock lives `max(300, max_scan_seconds + max_timeout_seconds + 60)` s. After a hard crash
+of the scheduler process another one takes over after about the tick interval plus the schedule lock's lifetime.
+
 Requires `symfony/lock`. Across pods, back the factory with a shared store (Redis, PostgreSQL); a local `flock` or
 in-memory store only serialises one machine. The code keeps no state between calls (FrankenPHP worker mode safe).
 

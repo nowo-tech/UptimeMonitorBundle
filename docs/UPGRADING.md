@@ -165,7 +165,9 @@ From **1.44.0**: `composer update nowo-tech/uptime-monitor-bundle`. No schema ch
 - **`scheduler.lock`** (new, default `null`): on several pods set `nowo_uptime_monitor.scheduler.lock: true` (uses
   `lock.factory`) or a `LockFactory` service id, with a shared store (Redis) behind it. Install `symfony/lock` in the host.
   Then the schedule is locked (one scheduler dispatches each tick) and a due-check scan that overlaps another is skipped
-  with a log line. `DueChecksRunner` has a new last optional constructor argument `?LockFactory $lockFactory`.
+  with a log line. Takeover after a hard crash of the scheduler takes about the tick interval plus the schedule lock's
+  lifetime (see CONFIGURATION). `DueChecksRunner` and `UptimeMonitorScheduleProvider` have new last optional constructor
+  arguments (`?LockFactory $lockFactory`, then the scan and timeout limits, autowired). `DueChecksRunner` has a new last optional constructor argument `?LockFactory $lockFactory`.
 
 ## To 1.44.0
 

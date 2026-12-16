@@ -36,6 +36,11 @@ Set `nowo_uptime_monitor.scheduler.lock: true` (or a lock factory service id) so
 store (Redis): only one scheduler process dispatches each tick, and a due-check scan that overlaps another one is
 skipped with a log line. See [CONFIGURATION.md](CONFIGURATION.md#scheduler-lock-145).
 
+The Scheduler worker keeps the schedule lock while it lives (lifetime `max(300, max_scan_seconds + max_timeout_seconds + 60)` s,
+long enough for a scan run inside the worker). After a hard crash another worker takes over after about the tick interval
+plus that lifetime. Symfony 7.4 and 8.1 or later: a worker that loses the lock mid-run stops without dispatching again, so
+no tick is duplicated; Symfony 8.0 throws on lost leadership (the worker restarts, still no duplicate tick).
+
 ## Alternative: system cron
 
 ```cron

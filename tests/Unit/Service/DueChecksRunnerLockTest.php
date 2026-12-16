@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Nowo\UptimeMonitorBundle\Tests\Unit\Service;
 
+use LogicException;
+use Nowo\UptimeMonitorBundle\Entity\Monitor;
+use Nowo\UptimeMonitorBundle\Entity\Tenant;
+use Nowo\UptimeMonitorBundle\Enum\MonitorType;
 use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
 use Nowo\UptimeMonitorBundle\Service\CheckExecutorService;
 use Nowo\UptimeMonitorBundle\Service\DueChecksRunner;
@@ -14,6 +18,7 @@ use ReflectionClass;
 use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\Lock\LockFactory;
+use Symfony\Component\Lock\SharedLockInterface;
 use Symfony\Component\Lock\Store\InMemoryStore;
 
 /**
@@ -80,5 +85,47 @@ final class DueChecksRunnerLockTest extends TestCase
         $executor = (new ReflectionClass(CheckExecutorService::class))->newInstanceWithoutConstructor();
 
         return new DueChecksRunner($repo, $executor, true, new MockClock(), $maxScanSeconds, $logger ?? $this->createMock(LoggerInterface::class), null, $factory);
+    }
+
+    public function testTheLockIsRefreshedBeforeAMonitorWhenHalfOfItsLifetimeIsGone(): void
+    {
+        $lock = $this->createMock(SharedLockInterface::class);
+        $lock->method('acquire')->willReturn(true);
+        // lifetime = 300 + 60 + 30 = 390: 100 s left is under half, 300 s is not.
+        $lock->method('getRemainingLifetime')->willReturnOnConsecutiveCalls(100.0, 300.0);
+        $lock->expects(self::once())->method('refresh');
+        $lock->expects(self::once())->method('release');
+        $factory = $this->createMock(LockFactory::class);
+        $factory->expects(self::once())->method('createLock')->with(DueChecksRunner::LOCK_KEY, 390.0)->willReturn($lock);
+
+        $tenant = new Tenant('main', 'Main');
+        $repo   = $this->createMock(MonitorRepository::class);
+        $repo->method('findDue')->willReturn([
+            new Monitor($tenant, 'A', MonitorType::Https, 'https://a.test'),
+            new Monitor($tenant, 'B', MonitorType::Https, 'https://b.test'),
+        ]);
+
+        $this->runner($repo, $factory, 300)->runDueChecks();
+    }
+
+    public function testAFailingReleaseNeitherHidesTheScanExceptionNorFailsAGoodScan(): void
+    {
+        $lock = $this->createMock(SharedLockInterface::class);
+        $lock->method('acquire')->willReturn(true);
+        $lock->method('release')->willThrowException(new RuntimeException('store gone'));
+        $factory = $this->createMock(LockFactory::class);
+        $factory->method('createLock')->willReturn($lock);
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::exactly(2))->method('warning')->with(self::stringContains('could not be released'), self::callback(static fn (array $c): bool => $c['error'] === RuntimeException::class));
+
+        $ok = $this->createMock(MonitorRepository::class);
+        $ok->method('findDue')->willReturn([]);
+        self::assertSame(0, $this->runner($ok, $factory, 300, $logger)->runDueChecks());
+
+        $failing = $this->createMock(MonitorRepository::class);
+        $failing->method('findDue')->willThrowException(new LogicException('scan failed'));
+        $this->expectException(LogicException::class);
+        $this->expectExceptionMessage('scan failed');
+        $this->runner($failing, $factory, 300, $logger)->runDueChecks();
     }
 }
