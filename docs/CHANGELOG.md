@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[1.45.0] - 2026-12-16](#1450---2026-12-16)
 - [[1.44.0] - 2026-12-15](#1440---2026-12-15)
 - [[1.43.0] - 2026-12-14](#1430---2026-12-14)
 - [[1.42.0] - 2026-12-02](#1420---2026-12-02)
@@ -107,6 +108,18 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - [[1.0.0] - 2026-07-06](#100---2026-07-06)
 
 ## [Unreleased]
+
+## [1.45.0] - 2026-12-16
+
+### Added
+
+- **`scheduler.lock`** (Beacon spec 298 FR-008): optional lock factory (`true` = `lock.factory`, or a service id; default
+  `null` = off). The `uptime_monitor` Scheduler schedule takes a lock so two scheduler processes never dispatch the same
+  tick, and each due-check scan (`nowo:uptime:run-due-checks`, `RunDueChecksMessage`) takes a non-blocking lock of the
+  same factory and is skipped with a log line while it is held. The scan lock lives `max_scan_seconds +
+  max_timeout_seconds + 30` s and is refreshed before each monitor; the schedule lock lives
+  `max(300, max_scan_seconds + max_timeout_seconds + 60)` s; a failing release is logged, never thrown over the scan's result. No state is kept between calls (worker mode).
+  `symfony/lock` is a dev dependency (needed only when the option is set).
 
 ## [1.44.0] - 2026-12-15
 

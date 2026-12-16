@@ -26,6 +26,7 @@ use Nowo\UptimeMonitorBundle\EventSubscriber\TenantProvisioningSubscriber;
 use Nowo\UptimeMonitorBundle\EventSubscriber\WorkerBoundaryResetListener;
 use Nowo\UptimeMonitorBundle\Limits\ConfigurableTenantLimits;
 use Nowo\UptimeMonitorBundle\Limits\TenantLimitsInterface;
+use Nowo\UptimeMonitorBundle\Schedule\UptimeMonitorScheduleProvider;
 use Nowo\UptimeMonitorBundle\Search\MonitorSearchTenants;
 use Nowo\UptimeMonitorBundle\Search\MonitorSearchVisibility;
 use Nowo\UptimeMonitorBundle\Search\RequestMonitorSearchTenantResolver;
@@ -34,6 +35,7 @@ use Nowo\UptimeMonitorBundle\Security\AllowAllUptimeMonitorAccessChecker;
 use Nowo\UptimeMonitorBundle\Security\ConfigurableUptimeMonitorAccessChecker;
 use Nowo\UptimeMonitorBundle\Security\UptimeMonitorAccessCheckerInterface;
 use Nowo\UptimeMonitorBundle\Servers\ServersOverview;
+use Nowo\UptimeMonitorBundle\Service\DueChecksRunner;
 use Nowo\UptimeMonitorBundle\Settings\BoundedUptimeMonitorConfigProvider;
 use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
 use Nowo\UptimeMonitorBundle\Settings\InstanceSettingsUptimeMonitorConfigProvider;
@@ -266,6 +268,12 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
         $container->setParameter(Configuration::ALIAS . '.doctrine.flush_listener_changes', $config['doctrine']['flush_listener_changes']);
         // enabled: false pauses monitoring: no scheduled checks, and DueChecksRunner is a no-op.
         $container->setParameter(Configuration::ALIAS . '.scheduler', $config['enabled'] ? $config['scheduler'] : ['enabled' => false] + $config['scheduler']);
+        // 1.45 (Beacon spec 298): scheduler.lock = the lock factory of the schedule and of the due-check scan (null = none).
+        $lockFactory = $config['scheduler']['lock'] ?? null;
+        $lockRef     = $lockFactory === null || $lockFactory === false ? null : new Reference($lockFactory === true ? 'lock.factory' : $lockFactory);
+        foreach ([UptimeMonitorScheduleProvider::class, DueChecksRunner::class] as $lockUser) {
+            $container->getDefinition($lockUser)->setArgument('$lockFactory', $lockRef);
+        }
         $container->setParameter(Configuration::ALIAS . '.checks', $config['checks']);
         $container->setParameter(Configuration::ALIAS . '.checks.block_private_urls', $config['checks']['block_private_urls']);
         foreach (['max_timeout_seconds', 'max_body_bytes', 'max_redirects', 'max_scan_seconds'] as $limit) {

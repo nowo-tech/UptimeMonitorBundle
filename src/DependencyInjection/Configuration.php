@@ -18,6 +18,7 @@ use function count;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_bool;
 use function is_string;
 use function preg_match;
 use function sprintf;
@@ -271,6 +272,14 @@ final class Configuration implements ConfigurationInterface
                         ->scalarNode('tick')
                             ->info('How often the due-check scan runs (scheduler/cron)')
                             ->defaultValue('1 minute')
+                        ->end()
+                        ->variableNode('lock')
+                            ->info('Since 1.45 (Beacon spec 298): null/false = off (default); true = the lock.factory service; a string = the id of a Symfony Lock factory service. When set, the Scheduler schedule takes a lock (two scheduler processes never dispatch the same tick) and each due-check scan takes a non-blocking lock of the same factory (skipped with a log line while held). Needs symfony/lock; use a shared store (Redis) across pods.')
+                            ->defaultNull()
+                            ->validate()
+                                ->ifTrue(static fn (mixed $v): bool => $v !== null && !is_bool($v) && (!is_string($v) || $v === ''))
+                                ->thenInvalid('"scheduler.lock" must be null, a boolean or a lock factory service id.')
+                            ->end()
                         ->end()
                     ->end()
                 ->end()

@@ -29,6 +29,7 @@ nowo_uptime_monitor:
         enabled: true
         mode: scheduler   # scheduler | cron | messenger
         tick: '1 minute'
+        lock: null        # since 1.45: null = off | true = lock.factory | lock factory service id (see "Scheduler lock")
     retention:
         detail_days: 30
         purge_enabled: true
@@ -462,6 +463,40 @@ nowo_form_kit:
 Prefer `nowo_ui_kit.theme.classes` (`input`, `form_row`, …) for classes shared by every Nowo bundle. Without
 NowoFormKitBundle in the kernel nothing is prepended. Before 1.11 the seeded profile added Bootstrap classes: see
 [UPGRADING](UPGRADING.md#formkit-profile).
+
+### Scheduler lock (1.45)
+
+`scheduler.lock` (default `null` = off, nothing changes) makes several pods or processes safe to run side by side:
+
+| Value | Effect |
+|---|---|
+| `null` / `false` | No lock (1.44 behaviour). |
+| `true` | Uses the `lock.factory` service of FrameworkBundle (`framework.lock`). |
+| `'app.lock.factory'` | Uses that `Symfony\Component\Lock\LockFactory` service. |
+
+When set:
+
+- the `uptime_monitor` Scheduler schedule calls `->lock(...)` with a lock keyed `nowo_uptime_monitor.schedule`: two
+  scheduler processes never dispatch the same tick twice (the process that holds the lock dispatches; the others wait);
+- every due-check scan (`nowo:uptime:run-due-checks` and `RunDueChecksMessage`) takes a non-blocking lock keyed
+  `nowo_uptime_monitor.run_due_checks`; a scan that finds it held is skipped with an `info` log line.
+
+Lock lifetimes: the scan lock lives `checks.max_scan_seconds + checks.max_timeout_seconds + 30` s (900 s when the budget
+is 0) and is refreshed before each monitor once less than half of it is left; a failing release is logged and never hides
+the scan's own error. The schedule lock lives `max(300, max_scan_seconds + max_timeout_seconds + 60)` s. After a hard crash
+of the scheduler process another one takes over after about the tick interval plus the schedule lock's lifetime.
+
+Requires `symfony/lock`. Across pods, back the factory with a shared store (Redis, PostgreSQL); a local `flock` or
+in-memory store only serialises one machine. The code keeps no state between calls (FrankenPHP worker mode safe).
+
+```yaml
+framework:
+    lock: '%env(REDIS_URL)%'
+
+nowo_uptime_monitor:
+    scheduler:
+        lock: true
+```
 
 ### Monitoring switch and deprecated keys
 

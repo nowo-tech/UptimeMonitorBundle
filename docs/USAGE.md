@@ -162,6 +162,10 @@ under another parameter name stays visible, so put secrets in headers, basic aut
 
 Production: enable Symfony Scheduler and consume `scheduler_default` (see [SCHEDULING.md](SCHEDULING.md)).
 
+On several pods set `nowo_uptime_monitor.scheduler.lock: true` (1.45): the schedule is locked so two scheduler
+processes never dispatch the same tick, and `run-due-checks` skips with a log line while another scan holds the lock
+(see [CONFIGURATION.md](CONFIGURATION.md#scheduler-lock-145)).
+
 `apply-monitors` never takes a token on the command line. In a deploy step, pipe the token map on stdin from a
 non-interactive process (Ansible `command` with `stdin:` and `no_log: true`, `docker compose exec -T`); a terminal
 stdin is refused. Run it with `--dry-run` first and check exit 0. Monitors it creates are file-managed: the UI shows a
