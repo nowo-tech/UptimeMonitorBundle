@@ -99,12 +99,11 @@ make demo-screenshots   # reseeds the demo and refreshes docs/images/demo/*.webp
 - [Installation](docs/INSTALLATION.md)
 - [Configuration](docs/CONFIGURATION.md)
 - [Usage](docs/USAGE.md)
-- [Templates (UiKit page contract)](docs/TEMPLATES.md)
 - [Contributing](docs/CONTRIBUTING.md)
 - [Code of Conduct](CODE_OF_CONDUCT.md)
 - [Changelog](docs/CHANGELOG.md)
 - [Upgrading](docs/UPGRADING.md)
-- [Release process](docs/RELEASE.md)
+- [Release](docs/RELEASE.md)
 - [Security](docs/SECURITY.md)
 - [Engram](docs/ENGRAM.md)
 - [Spec-driven development](docs/SPEC-DRIVEN-DEVELOPMENT.md)
@@ -112,6 +111,7 @@ make demo-screenshots   # reseeds the demo and refreshes docs/images/demo/*.webp
 
 ### Additional documentation
 
+- [Templates (UiKit page contract)](docs/TEMPLATES.md)
 - [PSR evaluation (REQ-CS-007)](docs/PSR.md)
 - [GitHub Actions CI requirements](docs/GITHUB_CI.md)
 - [Scheduling](docs/SCHEDULING.md)
@@ -128,12 +128,12 @@ make demo-screenshots   # reseeds the demo and refreshes docs/images/demo/*.webp
 
 ## Tests and coverage
 
-Figures of CI run [41183697424](https://github.com/nowo-tech/UptimeMonitorBundle/actions/runs/41183697424) on `f0b257c` (v1.17.0; the source is unchanged since). Refresh them from the CI run of the release SHA:
+Figures of CI run [49884427662](https://github.com/nowo-tech/UptimeMonitorBundle/actions/runs/49884427662) on `e37710b` (`main`). Refresh them from the CI run of the release SHA:
 
 | Language | Line coverage | Gate | Command |
 |----------|---------------|------|---------|
-| PHP | **100%** (5447/5447 lines, 657/657 methods; 896 tests) | 100% — `composer test-coverage-100` fails below it (CI `coverage` job, `make release-check`) | `make test-coverage-100` |
-| TypeScript | **98.9%** lines (815/824), 93.6% branches (Vitest v8; 92 tests) | 90% — `vitest.config.ts` thresholds (CI `frontend` job, `make test-ts`) | `make test-ts` |
+| PHP | **100%** (9734/9734 lines, 1315/1315 methods; 1945 tests) | 100% — `composer test-coverage-100` fails below it (CI `coverage` job, `make release-check`) | `make test-coverage-100` |
+| TypeScript | **99.56%** lines (920/924), 94.79% branches (Vitest v8; 117 tests) | 90% — `vitest.config.ts` thresholds (CI `frontend` job, `make test-ts`) | `make test-ts` |
 | Python | N/A (no Python code) | — | — |
 
 - **PHP** — PHPUnit `tests/Unit` and `tests/Integration`. Repository, schema-sync, dashboard read-model, backup and
