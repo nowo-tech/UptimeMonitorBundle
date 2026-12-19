@@ -151,6 +151,38 @@ final class DueChecksRunnerTest extends TestCase
         self::assertSame(1, $dueRunner->runDueChecks());
     }
 
+    public function testALoggedAnonymousExceptionClassHasNoNulByteOrPath(): void
+    {
+        $first  = new Monitor(new Tenant('main', 'Main'), 'First', MonitorType::Https, 'https://a.test');
+        $second = new Monitor(new Tenant('main', 'Main'), 'Second', MonitorType::Https, 'https://b.test');
+
+        $monitorRepository = $this->createMock(MonitorRepository::class);
+        $monitorRepository->method('findDue')->willReturn([$first, $second]);
+
+        $runner = $this->createMock(CheckRunnerInterface::class);
+        $runner->method('supports')->willReturn(true);
+        $runner->method('run')->willReturn(new CheckResultDto(CheckStatus::Up, 1));
+
+        $flushes = 0;
+        $em      = $this->createMock(EntityManagerInterface::class);
+        $em->method('flush')->willReturnCallback(static function () use (&$flushes): void {
+            if (++$flushes === 1) {
+                throw new class('SQLSTATE secret') extends RuntimeException {
+                };
+            }
+        });
+
+        $logger = $this->createMock(LoggerInterface::class);
+        $logger->expects(self::once())->method('error')->with(
+            self::anything(),
+            self::callback(static fn (array $context): bool => $context['error'] === 'RuntimeException@anonymous'),
+        );
+
+        $dueRunner = new DueChecksRunner($monitorRepository, $this->checkExecutorService([$runner], $em), logger: $logger);
+
+        self::assertSame(1, $dueRunner->runDueChecks());
+    }
+
     public function testScanStopsWhenTheBudgetIsSpent(): void
     {
         $clock    = new MockClock('2026-01-01 00:00:00 UTC');

@@ -110,6 +110,21 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **Logs:** every logged exception class (log contexts, the `apply_failed` message and the check-failure message) is
+  cut at the first NUL byte, so an anonymous exception class no longer writes the path of its defining file.
+
+### Changed
+
+- **Docs:** the CONFIGURATION rule on the framework client now says that its HttpClient logger writes each request
+  URL, query included, at `info` level in production too (keep tokens out of monitor URLs or use a client without the
+  logger). USAGE: listeners must treat the event `host` as untrusted input.
+
+### Tests
+
+- A `302` redirect to `169.254.169.254` is refused by the SSRF guard over the host client.
+
 ## [1.46.0] - 2026-12-19
 
 ### Added

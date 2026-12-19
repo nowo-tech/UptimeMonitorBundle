@@ -11,6 +11,7 @@ use Nowo\UptimeMonitorBundle\Doctrine\UptimeSavepoint;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Monitor\MonitorSettings;
 use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\ClockInterface;
@@ -122,7 +123,7 @@ final readonly class DueChecksRunner
                 // A failing release must not hide the scan's own exception; the lock expires on its own.
                 $this->logger->warning('Uptime due-check scan lock could not be released: {error}', [
                     'bundle' => 'NowoUptimeMonitorBundle',
-                    'error'  => $e::class,
+                    'error'  => ExceptionClass::of($e),
                 ]);
             }
         }
@@ -172,7 +173,7 @@ final readonly class DueChecksRunner
                 $this->logger->error('Uptime check of monitor {monitor_id} failed: {error}', [
                     'bundle'     => 'NowoUptimeMonitorBundle',
                     'monitor_id' => $monitor->getId(),
-                    'error'      => $e::class,
+                    'error'      => ExceptionClass::of($e),
                 ]);
                 $reset = $this->recoverClosedManager($monitor) || $reset;
             }
@@ -198,7 +199,7 @@ final readonly class DueChecksRunner
             $this->logger->warning('Uptime monitor {monitor_id} could not be claimed for its check: {error}', [
                 'bundle'     => 'NowoUptimeMonitorBundle',
                 'monitor_id' => $id,
-                'error'      => $e::class,
+                'error'      => ExceptionClass::of($e),
             ]);
 
             return false;

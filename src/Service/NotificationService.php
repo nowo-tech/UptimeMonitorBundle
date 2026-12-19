@@ -9,6 +9,7 @@ use Nowo\UptimeMonitorBundle\Notification\NotificationDeliveryException;
 use Nowo\UptimeMonitorBundle\Notification\UptimeAlert;
 use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
 use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\DependencyInjection\Attribute\Autowire;
 use Symfony\Component\DependencyInjection\Attribute\AutowireIterator;
@@ -77,7 +78,7 @@ class NotificationService
             } catch (Throwable $e) {
                 $this->logger?->error('Uptime notification failed on channel {channel}: {error}', $context + [
                     // Only messages built to be safe are logged; other exceptions may embed URLs, tokens or addresses.
-                    'error' => $e instanceof NotificationDeliveryException ? $e->getMessage() : $e::class,
+                    'error' => $e instanceof NotificationDeliveryException ? $e->getMessage() : ExceptionClass::of($e),
                 ]);
             }
         }

@@ -80,4 +80,13 @@ final class ApplyResultTest extends TestCase
         self::assertSame(RuntimeException::class, $failed->getCauseClass());
         self::assertNull($failed->getPrevious());
     }
+
+    public function testAnAnonymousCauseClassIsCutAtTheNulByte(): void
+    {
+        $failed = ApplyFailedException::from(new class('x') extends RuntimeException {
+        });
+
+        self::assertSame('RuntimeException@anonymous', $failed->getCauseClass());
+        self::assertSame('apply_failed: RuntimeException@anonymous', $failed->getMessage());
+    }
 }

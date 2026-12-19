@@ -182,4 +182,19 @@ final class TcpCheckRunnerTest extends TestCase
         self::assertSame(['exception_class' => RuntimeException::class, 'monitor_id' => null, 'type' => 'tcp'], $logger->records[0]['context']);
         self::assertStringNotContainsString('secret-host', $logger->records[0]['message']);
     }
+
+    public function testAnAnonymousListenerExceptionIsLoggedWithoutTheDefiningPath(): void
+    {
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(CheckConnectionEvent::class, static function (): never {
+            throw new class('down') extends RuntimeException {
+            };
+        });
+        $logger = new RecordingLogger();
+        $runner = new TcpCheckRunner(OfflineDns::guard(), false, new FakeSocketConnector(new SocketConnection(true)), new CheckLimits(), $dispatcher, $logger);
+
+        self::assertSame(CheckStatus::Up, $runner->run($this->monitor(['host' => '127.0.0.1', 'port' => 1]))->status);
+
+        self::assertSame('RuntimeException@anonymous', $logger->records[0]['context']['exception_class']);
+    }
 }

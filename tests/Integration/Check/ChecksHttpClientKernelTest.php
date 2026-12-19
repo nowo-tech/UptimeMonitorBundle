@@ -96,6 +96,20 @@ final class ChecksHttpClientKernelTest extends TestCase
         self::assertSame([], $recorder->calls, 'a blocked target never reaches the host client');
     }
 
+    public function testARedirectToAPrivateAddressIsRefusedByTheSsrfGuard(): void
+    {
+        $container = $this->container(['http_client' => 'test.checks_client']);
+        $runner    = $container->get(HttpCheckRunner::class);
+        self::assertInstanceOf(HttpCheckRunner::class, $runner);
+        $recorder = $container->get('test.checks_recorder');
+        self::assertInstanceOf(RequestRecorder::class, $recorder);
+
+        $result = $runner->run($this->monitor(MonitorType::Http, 'http://93.184.216.34/redirect-to-metadata', ['max_redirects' => 3]));
+
+        self::assertSame(CheckStatus::Down, $result->status);
+        self::assertSame(['http://93.184.216.34/redirect-to-metadata'], array_column($recorder->calls, 'url'), 'the private hop is never requested');
+    }
+
     public function testTcpAndSslChecksDispatchAConnectionEvent(): void
     {
         // Private targets allowed so the attempts stay on the loopback (port 1 refuses at once, no network).

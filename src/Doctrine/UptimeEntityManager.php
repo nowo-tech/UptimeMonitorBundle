@@ -13,6 +13,7 @@ use Doctrine\Persistence\ManagerRegistry;
 use LogicException;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\EventSubscriber\WorkerBoundaryResetListener;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Psr\Log\LoggerInterface;
 use Symfony\Contracts\Service\ResetInterface;
 use Throwable;
@@ -273,7 +274,7 @@ final class UptimeEntityManager extends EntityManagerDecorator implements ResetI
         try {
             $this->logger?->warning('Uptime monitor: the bundle\'s private entity manager was dropped at a unit-of-work boundary; its pending changes could not be inspected or cleared ({exception}).', [
                 'bundle'    => 'NowoUptimeMonitorBundle',
-                'exception' => $exception::class,
+                'exception' => ExceptionClass::of($exception),
             ]);
         } catch (Throwable) {
             // Nothing else to report to: the manager is dropped anyway.

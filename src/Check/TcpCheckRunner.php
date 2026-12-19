@@ -12,6 +12,7 @@ use Nowo\UptimeMonitorBundle\Enum\MonitorType;
 use Nowo\UptimeMonitorBundle\Event\CheckConnectionEvent;
 use Nowo\UptimeMonitorBundle\Model\CheckResultDto;
 use Nowo\UptimeMonitorBundle\Security\MonitorUrlSsrfGuard;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
 use Throwable;
@@ -112,7 +113,7 @@ final readonly class TcpCheckRunner implements CheckRunnerInterface
             $this->eventDispatcher?->dispatch($event);
         } catch (Throwable $e) {
             $this->logger?->warning('Uptime connection event listener failed.', [
-                'exception_class' => $e::class,
+                'exception_class' => ExceptionClass::of($e),
                 'monitor_id'      => $event->monitorId,
                 'type'            => $event->type->value,
             ]);

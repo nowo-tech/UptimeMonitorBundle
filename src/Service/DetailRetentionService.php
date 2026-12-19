@@ -14,6 +14,7 @@ use Nowo\UptimeMonitorBundle\Monitor\TenantSettings;
 use Nowo\UptimeMonitorBundle\Repository\TenantRepository;
 use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
 use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Clock\ClockInterface;
@@ -97,7 +98,7 @@ final readonly class DetailRetentionService
         try {
             $deleted = $this->deleteBefore($cutoff, $tenantSlug, $settings->purgeBatchSize());
         } catch (Throwable $e) {
-            $this->logger->error('Uptime detail purge failed for tenant {tenant}: {error}', $context + ['error' => $e::class]);
+            $this->logger->error('Uptime detail purge failed for tenant {tenant}: {error}', $context + ['error' => ExceptionClass::of($e)]);
 
             throw $e;
         }
