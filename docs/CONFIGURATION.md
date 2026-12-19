@@ -338,8 +338,8 @@ failing monitor (`next_check_at` = now + interval) and continues with the remain
 
 ### HTTP client of the checks (1.46)
 
-By default the HTTP / HTTPS checks use the autowired `HttpClientInterface` (the framework `http_client` when the host
-has one, else a plain client). `checks.http_client` takes a service id (with or without `@`) instead, for example a
+By default the HTTP / HTTPS checks use the autowired `HttpClientInterface`: the framework `http_client` when the host
+has one, else a plain client. `checks.http_client` takes a service id (with or without `@`) instead, for example a
 scoped client or one decorated to count outbound calls, so a host does not have to redefine the runner service:
 
 ```yaml
@@ -347,7 +347,7 @@ framework:
     http_client:
         scoped_clients:
             uptime.http_client:
-                scope: '.*'            # every monitored URL; no base_uri, no default headers
+                scope: '.*'            # every monitored URL; no base_uri, no default headers, no proxy
 
 nowo_uptime_monitor:
     checks:
@@ -362,7 +362,12 @@ The host client cannot loosen the checks:
   (capped by `checks.max_redirects`) and `verify_peer` / `verify_host` (`true` unless the monitor itself has
   `ignore_tls`); the body is read only for a keyword, at most `checks.max_body_bytes`.
 
-Rules for the client you pass:
+Everything else the client sets by default **does apply to the tenants' monitored URLs**, which are chosen by
+monitor managers: default `headers`, `auth_bearer` / `auth_basic` (sent to every monitored host), `proxy` /
+`no_proxy` (a monitor's own proxy still wins), `bindto`, `base_uri` (a relative monitor URL would resolve against
+it). Give the client none of these unless every monitored host may receive them.
+
+Whichever client runs the checks, the default framework `http_client` included:
 
 - **No secrets in logs or traces.** Checks send the monitor's headers and basic-auth credentials (`Authorization`),
   URLs may hold tokens in their query and the body is the monitor's own. A decorator or logger on that client must
@@ -370,9 +375,10 @@ Rules for the client you pass:
   duration only.
 - **No `retry_failed`.** A check may use `POST`, `PUT` or `DELETE` with a body: a retried request repeats it on the
   monitored service. The bundle already retries a failed check on its own schedule (`retry` settings).
-- **Not the framework `http_client` itself in production.** Pointing it at `http_client` (or a scoped client of it)
-  puts every check in the profiler and the HttpClient logger in `kernel.debug`, and shares its default options
-  (base URI, headers) with the rest of the application. Use a dedicated client.
+- **Mind the profiler and the HttpClient logger.** The framework client (the default, or a scoped client of it) is
+  traced by the profiler and logs each request URL in `kernel.debug`: monitor URLs, their queries and the basic-auth
+  header of a check show up there. Never enable the profiler in production; use a dedicated client if the
+  framework one has a logger or default options you do not want on monitored URLs.
 
 The value is read when the container is built (env-only). TCP and SSL checks open their own sockets, not HTTP
 requests: count them with `Event\CheckConnectionEvent` (`UptimeEvents::CHECK_CONNECTION`, see

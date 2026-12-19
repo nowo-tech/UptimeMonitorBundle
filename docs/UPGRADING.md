@@ -168,8 +168,11 @@ From **1.45.0**: `composer update nowo-tech/uptime-monitor-bundle`. No schema ch
   `nowo_uptime_monitor.checks.http_client: <service id>`. Read the rules in
   [CONFIGURATION](CONFIGURATION.md#http-client-of-the-checks-146) first (no secrets in its logs, no `retry_failed`).
 - **`CheckConnectionEvent`** (new, `UptimeEvents::CHECK_CONNECTION`): TCP and SSL checks dispatch it after each
-  connection attempt. `TcpCheckRunner` and `SslCheckRunner` have a new last optional constructor argument
-  (`?EventDispatcherInterface $eventDispatcher`, autowired); hosts that build them by hand need no change.
+  connection attempt; a listener that throws is logged as a warning and never changes the check result.
+  `TcpCheckRunner` and `SslCheckRunner` have two new last optional constructor arguments (`?EventDispatcherInterface
+  $eventDispatcher`, `?LoggerInterface $logger`, autowired); hosts that build them by hand need no change.
+- With `checks.http_client`, the client's default headers, credentials and proxy apply to every monitored URL: see
+  CONFIGURATION before reusing a client configured for another service.
 - HTTP checks set `verify_peer` / `verify_host: true` on every request unless the monitor has `ignore_tls`.
 
 ## To 1.45.0

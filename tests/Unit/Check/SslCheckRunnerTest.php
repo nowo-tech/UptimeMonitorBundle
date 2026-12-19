@@ -15,9 +15,11 @@ use Nowo\UptimeMonitorBundle\Event\CheckConnectionEvent;
 use Nowo\UptimeMonitorBundle\Monitor\SpkiPins;
 use Nowo\UptimeMonitorBundle\Tests\Support\FakeSocketConnector;
 use Nowo\UptimeMonitorBundle\Tests\Support\OfflineDns;
+use Nowo\UptimeMonitorBundle\Tests\Support\RecordingLogger;
 use Nowo\UptimeMonitorBundle\Tests\Support\TestCertificateChain;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\Clock\MockClock;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
@@ -288,5 +290,31 @@ final class SslCheckRunnerTest extends TestCase
 
         self::assertCount(1, $events, 'invalid pins fail closed before any connection');
         self::assertSame([MonitorType::Ssl, 'main', 'secure.example', 8443, true], [$events[0]->type, $events[0]->tenantSlug, $events[0]->host, $events[0]->port, $events[0]->connected]);
+    }
+
+    public function testAThrowingListenerIsLoggedAndNeverChangesTheResult(): void
+    {
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(CheckConnectionEvent::class, static function (): never {
+            throw new RuntimeException('listener down');
+        });
+        $logger = new RecordingLogger();
+        $runner = new SslCheckRunner(
+            OfflineDns::guard(['secure.example' => ['93.184.216.7']]),
+            true,
+            new MockClock('2126-01-01 00:00:00 UTC'),
+            new FakeSocketConnector(new SocketConnection(true, peerCertificate: FakeSocketConnector::fixtureCertificate())),
+            new CheckLimits(),
+            $dispatcher,
+            $logger,
+        );
+
+        $result = $runner->run($this->monitor());
+
+        self::assertSame(CheckStatus::Up, $result->status);
+        self::assertSame(274, $result->metadata['days_left'] ?? null);
+        self::assertCount(1, $logger->records);
+        self::assertSame('warning', $logger->records[0]['level']);
+        self::assertSame(['exception_class' => RuntimeException::class, 'monitor_id' => null, 'type' => 'ssl'], $logger->records[0]['context']);
     }
 }

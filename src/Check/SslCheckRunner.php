@@ -16,8 +16,10 @@ use Nowo\UptimeMonitorBundle\Monitor\SpkiPins;
 use Nowo\UptimeMonitorBundle\Security\MonitorUrlSsrfGuard;
 use OpenSSLCertificate;
 use Psr\EventDispatcher\EventDispatcherInterface;
+use Psr\Log\LoggerInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
+use Throwable;
 
 use function array_intersect;
 use function array_keys;
@@ -50,6 +52,7 @@ final readonly class SslCheckRunner implements CheckRunnerInterface
      * @param SocketConnectorInterface $connector Opens the TLS connection
      * @param CheckLimits $limits Global caps; the monitor timeout is clamped to `checks.max_timeout_seconds`
      * @param EventDispatcherInterface|null $eventDispatcher Dispatches {@see CheckConnectionEvent} after each connection attempt (since 1.46)
+     * @param LoggerInterface|null $logger Warns when a connection event listener throws (the check result is kept)
      */
     public function __construct(
         private MonitorUrlSsrfGuard $ssrfGuard = new MonitorUrlSsrfGuard(),
@@ -58,6 +61,7 @@ final readonly class SslCheckRunner implements CheckRunnerInterface
         private SocketConnectorInterface $connector = new StreamSocketConnector(),
         private CheckLimits $limits = new CheckLimits(),
         private ?EventDispatcherInterface $eventDispatcher = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -125,7 +129,7 @@ final readonly class SslCheckRunner implements CheckRunnerInterface
         }
         $connection = $this->connector->connect(sprintf('ssl://%s:%d', $connectHost, $port), $timeout, ['ssl' => $sslOptions]);
         $latencyMs  = (int) ((hrtime(true) - $start) / 1_000_000);
-        $this->eventDispatcher?->dispatch(new CheckConnectionEvent($monitor->getType(), $monitor->getTenant()->getSlug(), $monitor->getId(), $host, $port, $connection->connected, $latencyMs));
+        $this->notifyConnection(new CheckConnectionEvent($monitor->getType(), $monitor->getTenant()->getSlug(), $monitor->getId(), $host, $port, $connection->connected, $latencyMs));
 
         if (!$connection->connected) {
             return new CheckResultDto(
@@ -230,5 +234,22 @@ final readonly class SslCheckRunner implements CheckRunnerInterface
         unset($pins['']);
 
         return array_map(strval(...), array_keys($pins));
+    }
+
+    /**
+     * Dispatches the connection event; a listener that throws is logged (exception class only, no message: it may
+     * hold a target or a credential) and never changes the check result (audit ZNC-L1).
+     */
+    private function notifyConnection(CheckConnectionEvent $event): void
+    {
+        try {
+            $this->eventDispatcher?->dispatch($event);
+        } catch (Throwable $e) {
+            $this->logger?->warning('Uptime connection event listener failed.', [
+                'exception_class' => $e::class,
+                'monitor_id'      => $event->monitorId,
+                'type'            => $event->type->value,
+            ]);
+        }
     }
 }

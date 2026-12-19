@@ -14,8 +14,10 @@ use Nowo\UptimeMonitorBundle\Enum\MonitorType;
 use Nowo\UptimeMonitorBundle\Event\CheckConnectionEvent;
 use Nowo\UptimeMonitorBundle\Tests\Support\FakeSocketConnector;
 use Nowo\UptimeMonitorBundle\Tests\Support\OfflineDns;
+use Nowo\UptimeMonitorBundle\Tests\Support\RecordingLogger;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
 #[CoversClass(TcpCheckRunner::class)]
@@ -160,5 +162,24 @@ final class TcpCheckRunnerTest extends TestCase
         self::assertSame(CheckStatus::Down, $runner->run($this->monitor(['host' => 'unknown.example']))->status);
         self::assertSame([], $connector->calls);
         self::assertSame(0, $dispatched);
+    }
+
+    public function testAThrowingListenerIsLoggedAndNeverChangesTheResult(): void
+    {
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(CheckConnectionEvent::class, static function (): never {
+            throw new RuntimeException('listener down for tcp://secret-host:5432');
+        });
+        $logger = new RecordingLogger();
+        $up     = new TcpCheckRunner(OfflineDns::guard(), false, new FakeSocketConnector(new SocketConnection(true)), new CheckLimits(), $dispatcher, $logger);
+        $down   = new TcpCheckRunner(OfflineDns::guard(), false, new FakeSocketConnector(new SocketConnection(false, 111, 'Connection refused')), new CheckLimits(), $dispatcher);
+
+        self::assertSame(CheckStatus::Up, $up->run($this->monitor(['host' => '127.0.0.1', 'port' => 1]))->status);
+        self::assertSame('Connection refused', $down->run($this->monitor(['host' => '127.0.0.1', 'port' => 1]))->message, 'without a logger too');
+
+        self::assertCount(1, $logger->records);
+        self::assertSame('warning', $logger->records[0]['level']);
+        self::assertSame(['exception_class' => RuntimeException::class, 'monitor_id' => null, 'type' => 'tcp'], $logger->records[0]['context']);
+        self::assertStringNotContainsString('secret-host', $logger->records[0]['message']);
     }
 }

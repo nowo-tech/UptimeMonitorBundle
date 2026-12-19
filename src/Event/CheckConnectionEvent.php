@@ -13,7 +13,8 @@ use Nowo\UptimeMonitorBundle\Enum\MonitorType;
  * host, invalid SPKI pins) makes no attempt and dispatches nothing.
  *
  * It carries scalars only: never a credential, a certificate or a check result beyond `connected`. Listeners run
- * inside the check; keep them cheap and do not throw (an exception makes the check `unknown`).
+ * inside the check; keep them cheap. A listener that throws is logged as a warning (exception class only) and never
+ * changes the check result.
  */
 final readonly class CheckConnectionEvent
 {
