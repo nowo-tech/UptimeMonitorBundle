@@ -14,6 +14,9 @@ use function strstr;
  */
 final class ExceptionClass
 {
+    /**
+     * @return string The class name of the throwable, cut at the first NUL byte
+     */
     public static function of(Throwable $e): string
     {
         $class = $e::class;
