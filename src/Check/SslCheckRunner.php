@@ -14,6 +14,7 @@ use Nowo\UptimeMonitorBundle\Event\CheckConnectionEvent;
 use Nowo\UptimeMonitorBundle\Model\CheckResultDto;
 use Nowo\UptimeMonitorBundle\Monitor\SpkiPins;
 use Nowo\UptimeMonitorBundle\Security\MonitorUrlSsrfGuard;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use OpenSSLCertificate;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
@@ -246,7 +247,7 @@ final readonly class SslCheckRunner implements CheckRunnerInterface
             $this->eventDispatcher?->dispatch($event);
         } catch (Throwable $e) {
             $this->logger?->warning('Uptime connection event listener failed.', [
-                'exception_class' => $e::class,
+                'exception_class' => ExceptionClass::of($e),
                 'monitor_id'      => $event->monitorId,
                 'type'            => $event->type->value,
             ]);

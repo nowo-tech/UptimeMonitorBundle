@@ -533,6 +533,8 @@ superclass or trait to extend. The current user is passed to the access checker 
   requests of the checks (their client is `checks.http_client`). Listeners run inside the check: keep them cheap. A
   listener that throws is logged as a warning (exception class, monitor id and type only) and never changes the check
   result.
+  The `host` of the event is unvalidated tenant text: treat it as untrusted input (escape it and bound its length
+  before you store or display it). One listener that throws skips the later listeners of that attempt.
 
 **Driving it from your application.** Type-hint the interfaces (since 1.25), both autowirable:
 `Service\TenantProvisionerInterface` (`ensure($slug, $name)` / `setEnabled($slug, false)`) for tenants, and

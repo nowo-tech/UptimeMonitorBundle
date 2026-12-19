@@ -13,6 +13,7 @@ use InvalidArgumentException;
 use Nowo\UptimeMonitorBundle\Entity\MonitorChange;
 use Nowo\UptimeMonitorBundle\Entity\Tenant;
 use Nowo\UptimeMonitorBundle\Event\MonitorChangedEvent;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -202,7 +203,7 @@ final readonly class MonitorChangeRecorder
         } catch (Throwable $failure) {
             $this->logger->error('Uptime monitor: the history rows of deferred monitor changes could not be read ({exception_class}); their events are dropped.', [
                 'bundle'          => 'NowoUptimeMonitorBundle',
-                'exception_class' => $failure::class,
+                'exception_class' => ExceptionClass::of($failure),
             ]);
 
             return false;
@@ -222,7 +223,7 @@ final readonly class MonitorChangeRecorder
             } catch (Throwable $failure) {
                 $this->logger->error('Uptime monitor: a MonitorChangedEvent listener failed after the commit ({exception_class}); the change is committed.', [
                     'bundle'          => 'NowoUptimeMonitorBundle',
-                    'exception_class' => $failure::class,
+                    'exception_class' => ExceptionClass::of($failure),
                     'monitor_id'      => $event->monitorId,
                 ]);
             }

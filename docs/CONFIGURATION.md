@@ -376,9 +376,10 @@ Whichever client runs the checks, the default framework `http_client` included:
 - **No `retry_failed`.** A check may use `POST`, `PUT` or `DELETE` with a body: a retried request repeats it on the
   monitored service. The bundle already retries a failed check on its own schedule (`retry` settings).
 - **Mind the profiler and the HttpClient logger.** The framework client (the default, or a scoped client of it) is
-  traced by the profiler and logs each request URL in `kernel.debug`: monitor URLs, their queries and the basic-auth
-  header of a check show up there. Never enable the profiler in production; use a dedicated client if the
-  framework one has a logger or default options you do not want on monitored URLs.
+  traced by the profiler (debug), which shows the headers of a check, including the basic-auth header. Its
+  HttpClient logger writes each request URL, query included, as `Request: "GET <url>"` at `info` level, in production
+  too: a token in a monitor URL can reach the production logs. Keep tokens out of monitor URLs, or set a dedicated
+  `checks.http_client` without the logger. Never enable the profiler in production.
 
 The value is read when the container is built (env-only). TCP and SSL checks open their own sockets, not HTTP
 requests: count them with `Event\CheckConnectionEvent` (`UptimeEvents::CHECK_CONNECTION`, see
