@@ -109,6 +109,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **`checks.http_client`** (Symfony Beacon spec 223 E): optional service id of the HttpClient of HTTP checks (e.g. a
+  scoped client or one decorated to count outbound calls); default `null` keeps the autowired client. The SSRF guard
+  still wraps it and every request sets its own timeouts, redirect cap and TLS verification. See
+  [CONFIGURATION](CONFIGURATION.md#http-client-of-the-checks-146).
+- **`Event\CheckConnectionEvent`** (`UptimeEvents::CHECK_CONNECTION`): dispatched after each connection attempt of
+  a TCP or SSL check (type, tenant slug, monitor id, host, port, `connected`, `latencyMs`), so a host can count these
+  connections next to its HTTP calls. `TcpCheckRunner` and `SslCheckRunner` take two new last optional constructor
+  arguments `?Psr\EventDispatcher\EventDispatcherInterface $eventDispatcher` and `?Psr\Log\LoggerInterface $logger`
+  (autowired). A listener that throws is logged as a warning and never changes the check result.
+- HTTP checks now set `verify_peer` / `verify_host` on every request (`true` unless the monitor has `ignore_tls`), so a
+  client with TLS verification off by default cannot turn it off.
+
 ## [1.45.0] - 2026-12-16
 
 ### Added

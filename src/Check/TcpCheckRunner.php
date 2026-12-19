@@ -9,8 +9,12 @@ use Nowo\UptimeMonitorBundle\Check\Network\StreamSocketConnector;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 use Nowo\UptimeMonitorBundle\Enum\MonitorType;
+use Nowo\UptimeMonitorBundle\Event\CheckConnectionEvent;
 use Nowo\UptimeMonitorBundle\Model\CheckResultDto;
 use Nowo\UptimeMonitorBundle\Security\MonitorUrlSsrfGuard;
+use Psr\EventDispatcher\EventDispatcherInterface;
+use Psr\Log\LoggerInterface;
+use Throwable;
 
 use function is_string;
 use function sprintf;
@@ -31,12 +35,16 @@ final readonly class TcpCheckRunner implements CheckRunnerInterface
      * @param bool $blockPrivateUrls Whether private / local targets are refused (`checks.block_private_urls`)
      * @param SocketConnectorInterface $connector Opens the TCP connection
      * @param CheckLimits $limits Global caps; the monitor timeout is clamped to `checks.max_timeout_seconds`
+     * @param EventDispatcherInterface|null $eventDispatcher Dispatches {@see CheckConnectionEvent} after each connection attempt (since 1.46)
+     * @param LoggerInterface|null $logger Warns when a connection event listener throws (the check result is kept)
      */
     public function __construct(
         private MonitorUrlSsrfGuard $ssrfGuard = new MonitorUrlSsrfGuard(),
         private bool $blockPrivateUrls = true,
         private SocketConnectorInterface $connector = new StreamSocketConnector(),
         private CheckLimits $limits = new CheckLimits(),
+        private ?EventDispatcherInterface $eventDispatcher = null,
+        private ?LoggerInterface $logger = null,
     ) {
     }
 
@@ -78,6 +86,7 @@ final readonly class TcpCheckRunner implements CheckRunnerInterface
         $start      = hrtime(true);
         $connection = $this->connector->connect(sprintf('tcp://%s:%d', $connectHost, $port), $timeout);
         $latencyMs  = (int) ((hrtime(true) - $start) / 1_000_000);
+        $this->notifyConnection(new CheckConnectionEvent($monitor->getType(), $monitor->getTenant()->getSlug(), $monitor->getId(), $host, $port, $connection->connected, $latencyMs));
 
         if (!$connection->connected) {
             return new CheckResultDto(
@@ -91,5 +100,22 @@ final readonly class TcpCheckRunner implements CheckRunnerInterface
         }
 
         return new CheckResultDto(CheckStatus::Up, $latencyMs);
+    }
+
+    /**
+     * Dispatches the connection event; a listener that throws is logged (exception class only, no message: it may
+     * hold a target or a credential) and never changes the check result (audit ZNC-L1).
+     */
+    private function notifyConnection(CheckConnectionEvent $event): void
+    {
+        try {
+            $this->eventDispatcher?->dispatch($event);
+        } catch (Throwable $e) {
+            $this->logger?->warning('Uptime connection event listener failed.', [
+                'exception_class' => $e::class,
+                'monitor_id'      => $event->monitorId,
+                'type'            => $event->type->value,
+            ]);
+        }
     }
 }

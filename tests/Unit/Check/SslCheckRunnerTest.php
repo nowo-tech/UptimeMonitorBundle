@@ -11,13 +11,17 @@ use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Entity\Tenant;
 use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 use Nowo\UptimeMonitorBundle\Enum\MonitorType;
+use Nowo\UptimeMonitorBundle\Event\CheckConnectionEvent;
 use Nowo\UptimeMonitorBundle\Monitor\SpkiPins;
 use Nowo\UptimeMonitorBundle\Tests\Support\FakeSocketConnector;
 use Nowo\UptimeMonitorBundle\Tests\Support\OfflineDns;
+use Nowo\UptimeMonitorBundle\Tests\Support\RecordingLogger;
 use Nowo\UptimeMonitorBundle\Tests\Support\TestCertificateChain;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use RuntimeException;
 use Symfony\Component\Clock\MockClock;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 
 use function gmdate;
 
@@ -262,5 +266,55 @@ final class SslCheckRunnerTest extends TestCase
         )->run($this->monitor(['expected_spki_pins' => [(string) SpkiPins::fromCertificate($chain->root)]]));
 
         self::assertSame(CheckStatus::Up, $result->status, (string) $result->message);
+    }
+
+    public function testTheConnectionAttemptDispatchesAConnectionEventAndInvalidPinsDoNot(): void
+    {
+        /** @var list<CheckConnectionEvent> $events */
+        $events     = [];
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(CheckConnectionEvent::class, static function (CheckConnectionEvent $event) use (&$events): void {
+            $events[] = $event;
+        });
+        $runner = new SslCheckRunner(
+            OfflineDns::guard(['secure.example' => ['93.184.216.7']]),
+            true,
+            new MockClock('2126-01-01 00:00:00 UTC'),
+            new FakeSocketConnector(new SocketConnection(true, peerCertificate: FakeSocketConnector::fixtureCertificate())),
+            new CheckLimits(),
+            $dispatcher,
+        );
+
+        self::assertSame(CheckStatus::Up, $runner->run($this->monitor(['port' => 8443]))->status);
+        self::assertSame(CheckStatus::Down, $runner->run($this->monitor(['expected_spki_pins' => ['not-a-pin']]))->status);
+
+        self::assertCount(1, $events, 'invalid pins fail closed before any connection');
+        self::assertSame([MonitorType::Ssl, 'main', 'secure.example', 8443, true], [$events[0]->type, $events[0]->tenantSlug, $events[0]->host, $events[0]->port, $events[0]->connected]);
+    }
+
+    public function testAThrowingListenerIsLoggedAndNeverChangesTheResult(): void
+    {
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(CheckConnectionEvent::class, static function (): never {
+            throw new RuntimeException('listener down');
+        });
+        $logger = new RecordingLogger();
+        $runner = new SslCheckRunner(
+            OfflineDns::guard(['secure.example' => ['93.184.216.7']]),
+            true,
+            new MockClock('2126-01-01 00:00:00 UTC'),
+            new FakeSocketConnector(new SocketConnection(true, peerCertificate: FakeSocketConnector::fixtureCertificate())),
+            new CheckLimits(),
+            $dispatcher,
+            $logger,
+        );
+
+        $result = $runner->run($this->monitor());
+
+        self::assertSame(CheckStatus::Up, $result->status);
+        self::assertSame(274, $result->metadata['days_left'] ?? null);
+        self::assertCount(1, $logger->records);
+        self::assertSame('warning', $logger->records[0]['level']);
+        self::assertSame(['exception_class' => RuntimeException::class, 'monitor_id' => null, 'type' => 'ssl'], $logger->records[0]['context']);
     }
 }

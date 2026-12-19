@@ -20,10 +20,12 @@ use function in_array;
 use function is_array;
 use function is_bool;
 use function is_string;
+use function ltrim;
 use function preg_match;
 use function sprintf;
 use function str_contains;
 use function strlen;
+use function trim;
 
 /**
  * Configuration tree for {@see UptimeMonitorExtension}.
@@ -320,6 +322,14 @@ final class Configuration implements ConfigurationInterface
                             ->info('Upper bound of the per-monitor redirect limit of HTTP checks.')
                             ->defaultValue(20)
                             ->min(0)
+                        ->end()
+                        ->scalarNode('http_client')
+                            ->info('Since 1.46: service id of the HttpClient of HTTP checks (e.g. a scoped or decorated client). null = the autowired HttpClientInterface, as before. The SSRF guard (block_private_urls) still wraps it and every request sets its own timeout, max_duration, max_redirects and TLS verification. The client must not log Authorization headers or bodies and must not use retry_failed.')
+                            ->defaultNull()
+                            ->validate()
+                                ->ifTrue(static fn (mixed $v): bool => $v !== null && (!is_string($v) || trim(ltrim($v, '@')) === ''))
+                                ->thenInvalid('checks.http_client must be null or a service id.')
+                            ->end()
                         ->end()
                         ->integerNode('max_scan_seconds')
                             ->info('Time budget of one due-check scan; monitors left over stay due for the next tick (oldest first). 0 = no budget.')
