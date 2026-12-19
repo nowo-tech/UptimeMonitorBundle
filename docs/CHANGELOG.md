@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+- [[1.46.0] - 2026-12-19](#1460---2026-12-19)
 - [[1.45.0] - 2026-12-16](#1450---2026-12-16)
 - [[1.44.0] - 2026-12-15](#1440---2026-12-15)
 - [[1.43.0] - 2026-12-14](#1430---2026-12-14)
@@ -108,6 +109,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - [[1.0.0] - 2026-07-06](#100---2026-07-06)
 
 ## [Unreleased]
+
+## [1.46.0] - 2026-12-19
 
 ### Added
 
@@ -2166,7 +2169,8 @@ First stable release of `nowo-tech/uptime-monitor-bundle`.
 - Symfony components `^7.4 || ^8.0`
 - Doctrine ORM/DBAL (see `composer.json`)
 
-[Unreleased]: https://github.com/nowo-tech/UptimeMonitorBundle/compare/v1.45.0...HEAD
+[Unreleased]: https://github.com/nowo-tech/UptimeMonitorBundle/compare/v1.46.0...HEAD
+[1.46.0]: https://github.com/nowo-tech/UptimeMonitorBundle/compare/v1.45.0...v1.46.0
 [1.45.0]: https://github.com/nowo-tech/UptimeMonitorBundle/compare/v1.44.0...v1.45.0
 [1.2.0]: https://github.com/nowo-tech/UptimeMonitorBundle/releases/tag/v1.2.0
 [1.1.1]: https://github.com/nowo-tech/UptimeMonitorBundle/releases/tag/v1.1.1
