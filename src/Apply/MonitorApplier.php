@@ -16,6 +16,7 @@ use Nowo\UptimeMonitorBundle\Limits\TenantQuota;
 use Nowo\UptimeMonitorBundle\Push\PushThresholds;
 use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
 use Nowo\UptimeMonitorBundle\Repository\TenantRepository;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Throwable;
@@ -136,7 +137,7 @@ final readonly class MonitorApplier implements MonitorApplierInterface
             try {
                 $this->eventDispatcher?->dispatch(new MonitorsAppliedEvent($slug, $entries['created'], $entries['updated'], $entries['unchanged'], $entries['pruned']));
             } catch (Throwable $listenerFailure) {
-                $result = $result->withWarning($slug, self::WARNING_LISTENER_FAILED, $listenerFailure::class);
+                $result = $result->withWarning($slug, self::WARNING_LISTENER_FAILED, ExceptionClass::of($listenerFailure));
             }
         }
 

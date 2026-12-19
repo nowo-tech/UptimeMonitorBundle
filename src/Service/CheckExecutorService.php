@@ -18,6 +18,7 @@ use Nowo\UptimeMonitorBundle\Event\MonitorRecoveredEvent;
 use Nowo\UptimeMonitorBundle\Event\MonitorWentDownEvent;
 use Nowo\UptimeMonitorBundle\Model\CheckResultDto;
 use Nowo\UptimeMonitorBundle\Notification\UptimeAlert;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
@@ -175,7 +176,7 @@ final readonly class CheckExecutorService
                     return $runner->run($monitor);
                 } catch (Throwable $e) {
                     // A broken check is recorded (and the monitor rescheduled) instead of aborting the shared scan.
-                    return new CheckResultDto(CheckStatus::Unknown, 0, null, sprintf('Check failed (%s)', $e::class));
+                    return new CheckResultDto(CheckStatus::Unknown, 0, null, sprintf('Check failed (%s)', ExceptionClass::of($e)));
                 }
             }
         }

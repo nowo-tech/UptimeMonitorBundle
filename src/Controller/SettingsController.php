@@ -36,6 +36,7 @@ use Nowo\UptimeMonitorBundle\Service\TenantSettingsMapper;
 use Nowo\UptimeMonitorBundle\Service\UptimeDataClearService;
 use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
 use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Nowo\UptimeMonitorBundle\Ui\SettingsSections;
 use Nowo\UptimeMonitorBundle\Ui\UptimeAreaNav;
@@ -579,7 +580,7 @@ final class SettingsController extends AbstractUptimeController
                 $this->logger->warning('Uptime backup import rejected for tenant {tenant}: {error}', [
                     'bundle' => 'NowoUptimeMonitorBundle',
                     'tenant' => $tenant->getSlug(),
-                    'error'  => $e::class,
+                    'error'  => ExceptionClass::of($e),
                 ]);
                 $this->addFlash('error', $this->transMessage('flash.settings.backup_import_failed'));
             }

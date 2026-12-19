@@ -6,6 +6,7 @@ namespace Nowo\UptimeMonitorBundle\MessageHandler;
 
 use Nowo\UptimeMonitorBundle\Message\RunDueChecksMessage;
 use Nowo\UptimeMonitorBundle\Service\DueChecksRunner;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Psr\Log\LoggerInterface;
 use Symfony\Component\Messenger\Attribute\AsMessageHandler;
 use Throwable;
@@ -44,7 +45,7 @@ final readonly class RunDueChecksMessageHandler
         try {
             $executed = $this->dueChecksRunner->runDueChecks();
         } catch (Throwable $e) {
-            $this->logger?->error('Uptime due-check scan failed: {error}', $context + ['error' => $e::class]);
+            $this->logger?->error('Uptime due-check scan failed: {error}', $context + ['error' => ExceptionClass::of($e)]);
 
             throw $e;
         }

@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\UptimeMonitorBundle\Apply;
 
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use RuntimeException;
 use Throwable;
 
@@ -27,7 +28,7 @@ final class ApplyFailedException extends RuntimeException
      */
     public static function from(Throwable $cause): self
     {
-        return new self($cause::class);
+        return new self(ExceptionClass::of($cause));
     }
 
     /**

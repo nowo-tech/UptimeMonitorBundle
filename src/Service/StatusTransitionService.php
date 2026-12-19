@@ -20,6 +20,7 @@ use Nowo\UptimeMonitorBundle\Notification\UptimeAlert;
 use Nowo\UptimeMonitorBundle\Repository\IncidentRepository;
 use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
 use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Psr\EventDispatcher\EventDispatcherInterface;
 use Psr\Log\LoggerInterface;
@@ -152,7 +153,7 @@ final readonly class StatusTransitionService
                 $this->logger->warning('Uptime alert of monitor {monitor_id} was sent, but its time could not be stored: {error}', [
                     'bundle'     => 'NowoUptimeMonitorBundle',
                     'monitor_id' => $monitor->getId(),
-                    'error'      => $failure::class,
+                    'error'      => ExceptionClass::of($failure),
                 ]);
             }
         }
@@ -188,7 +189,7 @@ final readonly class StatusTransitionService
                     'bundle'     => 'NowoUptimeMonitorBundle',
                     'event'      => $event::class,
                     'monitor_id' => $event->getMonitorId(),
-                    'error'      => $failure::class,
+                    'error'      => ExceptionClass::of($failure),
                 ]);
             }
         }
@@ -204,7 +205,7 @@ final readonly class StatusTransitionService
                     'bundle'     => 'NowoUptimeMonitorBundle',
                     'event'      => $events[0]::class,
                     'monitor_id' => $events[0]->getMonitorId(),
-                    'error'      => $failure::class,
+                    'error'      => ExceptionClass::of($failure),
                 ]);
             }
             if ($watch !== null) {
@@ -268,7 +269,7 @@ final readonly class StatusTransitionService
             $this->logger->error('Uptime incident listener changes could not be flushed: {error}', [
                 'bundle'     => 'NowoUptimeMonitorBundle',
                 'monitor_id' => $events[0]->getMonitorId(),
-                'error'      => $failure::class,
+                'error'      => ExceptionClass::of($failure),
             ]);
         }
     }

@@ -21,6 +21,7 @@ use Nowo\UptimeMonitorBundle\Monitor\SpkiPins;
 use Nowo\UptimeMonitorBundle\Push\PushThresholds;
 use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
 use Nowo\UptimeMonitorBundle\Security\SecretRedactor;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -161,7 +162,7 @@ final readonly class MonitorBackupService
                 $this->resetClosedManagers($this->registry);
             }
 
-            $this->logger->error('Uptime backup import failed for tenant {tenant}: {error}', $context + ['error' => $e::class]);
+            $this->logger->error('Uptime backup import failed for tenant {tenant}: {error}', $context + ['error' => ExceptionClass::of($e)]);
 
             throw $e;
         }

@@ -112,8 +112,8 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Fixed
 
-- **Logs:** the `exception_class` logged for a failing listener or settings read is cut at the first NUL byte, so an
-  anonymous exception class no longer writes the path of its defining file.
+- **Logs:** every logged exception class (log contexts, the `apply_failed` message and the check-failure message) is
+  cut at the first NUL byte, so an anonymous exception class no longer writes the path of its defining file.
 
 ### Changed
 

@@ -17,6 +17,7 @@ use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
 use Nowo\UptimeMonitorBundle\Repository\TenantRepository;
 use Nowo\UptimeMonitorBundle\Settings\ConfiguredUptimeMonitorConfigProvider;
 use Nowo\UptimeMonitorBundle\Settings\UptimeMonitorConfigProviderInterface;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
@@ -78,7 +79,7 @@ final readonly class UptimeDataClearService
 
             $this->runner()->run(static fn (): mixed => null);
         } catch (Throwable $e) {
-            $this->logger->error('Uptime data clear failed for tenant {tenant}: {error}', $context + ['error' => $e::class]);
+            $this->logger->error('Uptime data clear failed for tenant {tenant}: {error}', $context + ['error' => ExceptionClass::of($e)]);
 
             throw $e;
         }

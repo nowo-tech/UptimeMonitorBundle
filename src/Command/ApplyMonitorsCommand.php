@@ -12,6 +12,7 @@ use Nowo\UptimeMonitorBundle\Apply\MonitorApplierInterface;
 use Nowo\UptimeMonitorBundle\Apply\MonitorFileParser;
 use Nowo\UptimeMonitorBundle\Apply\MonitorFileSpec;
 use Nowo\UptimeMonitorBundle\Apply\PushTokenFileReader;
+use Nowo\UptimeMonitorBundle\Support\ExceptionClass;
 use Psr\Log\LoggerInterface;
 use Psr\Log\NullLogger;
 use Symfony\Component\Console\Attribute\AsCommand;
@@ -118,7 +119,7 @@ HELP
 
             return $this->fail($output, $spec, $dryRun, $refused->getErrors(), $refused->getExitCode());
         } catch (Throwable $failure) {
-            $class = $failure instanceof ApplyFailedException ? $failure->getCauseClass() : $failure::class;
+            $class = $failure instanceof ApplyFailedException ? $failure->getCauseClass() : ExceptionClass::of($failure);
             $this->logger->error('Uptime monitors apply failed: {error}', ['bundle' => 'NowoUptimeMonitorBundle', 'error' => $class]);
 
             return $this->fail($output, $spec, $dryRun, [new ApplyError('', 'apply_failed', 1)], Command::FAILURE);
