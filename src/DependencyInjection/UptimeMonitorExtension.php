@@ -14,6 +14,7 @@ use Nowo\UptimeMonitorBundle\Audit\MonitorChangeOutbox;
 use Nowo\UptimeMonitorBundle\Audit\MonitorChangeOutboxListener;
 use Nowo\UptimeMonitorBundle\Audit\MonitorChangeRecorder;
 use Nowo\UptimeMonitorBundle\Audit\TokenStorageActorResolver;
+use Nowo\UptimeMonitorBundle\Check\HttpCheckRunner;
 use Nowo\UptimeMonitorBundle\DependencyInjection\Compiler\EntityManagerOptionPass;
 use Nowo\UptimeMonitorBundle\Doctrine\ExactUserIdentifierCollationListener;
 use Nowo\UptimeMonitorBundle\Doctrine\KeysetBatchDelete;
@@ -65,6 +66,7 @@ use function in_array;
 use function is_array;
 use function is_bool;
 use function is_string;
+use function ltrim;
 use function rtrim;
 
 /**
@@ -273,6 +275,11 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
         $lockRef     = $lockFactory === null || $lockFactory === false ? null : new Reference($lockFactory === true ? 'lock.factory' : $lockFactory);
         foreach ([UptimeMonitorScheduleProvider::class, DueChecksRunner::class] as $lockUser) {
             $container->getDefinition($lockUser)->setArgument('$lockFactory', $lockRef);
+        }
+        // 1.46 (Beacon spec 223 E): checks.http_client = the client of HTTP checks (null = the autowired one, as before).
+        $checksClient = $config['checks']['http_client'] ?? null;
+        if (is_string($checksClient)) {
+            $container->getDefinition(HttpCheckRunner::class)->setArgument('$httpClient', new Reference(ltrim($checksClient, '@')));
         }
         $container->setParameter(Configuration::ALIAS . '.checks', $config['checks']);
         $container->setParameter(Configuration::ALIAS . '.checks.block_private_urls', $config['checks']['block_private_urls']);

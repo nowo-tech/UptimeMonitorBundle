@@ -33,4 +33,7 @@ final class UptimeEvents
 
     /** {@see MonitorSearchScopeEvent}: narrows the tenants a monitor search covers (since 1.34). */
     public const MONITOR_SEARCH_SCOPE = MonitorSearchScopeEvent::class;
+
+    /** {@see CheckConnectionEvent}: after each connection attempt of a TCP or SSL check (since 1.46). */
+    public const CHECK_CONNECTION = CheckConnectionEvent::class;
 }

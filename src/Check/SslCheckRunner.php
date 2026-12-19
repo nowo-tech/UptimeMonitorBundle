@@ -10,10 +10,12 @@ use Nowo\UptimeMonitorBundle\Check\Network\StreamSocketConnector;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 use Nowo\UptimeMonitorBundle\Enum\MonitorType;
+use Nowo\UptimeMonitorBundle\Event\CheckConnectionEvent;
 use Nowo\UptimeMonitorBundle\Model\CheckResultDto;
 use Nowo\UptimeMonitorBundle\Monitor\SpkiPins;
 use Nowo\UptimeMonitorBundle\Security\MonitorUrlSsrfGuard;
 use OpenSSLCertificate;
+use Psr\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\Clock\ClockInterface;
 use Symfony\Component\Clock\NativeClock;
 
@@ -47,6 +49,7 @@ final readonly class SslCheckRunner implements CheckRunnerInterface
      * @param ClockInterface $clock Clock for the days left until expiry
      * @param SocketConnectorInterface $connector Opens the TLS connection
      * @param CheckLimits $limits Global caps; the monitor timeout is clamped to `checks.max_timeout_seconds`
+     * @param EventDispatcherInterface|null $eventDispatcher Dispatches {@see CheckConnectionEvent} after each connection attempt (since 1.46)
      */
     public function __construct(
         private MonitorUrlSsrfGuard $ssrfGuard = new MonitorUrlSsrfGuard(),
@@ -54,6 +57,7 @@ final readonly class SslCheckRunner implements CheckRunnerInterface
         private ClockInterface $clock = new NativeClock(),
         private SocketConnectorInterface $connector = new StreamSocketConnector(),
         private CheckLimits $limits = new CheckLimits(),
+        private ?EventDispatcherInterface $eventDispatcher = null,
     ) {
     }
 
@@ -121,6 +125,7 @@ final readonly class SslCheckRunner implements CheckRunnerInterface
         }
         $connection = $this->connector->connect(sprintf('ssl://%s:%d', $connectHost, $port), $timeout, ['ssl' => $sslOptions]);
         $latencyMs  = (int) ((hrtime(true) - $start) / 1_000_000);
+        $this->eventDispatcher?->dispatch(new CheckConnectionEvent($monitor->getType(), $monitor->getTenant()->getSlug(), $monitor->getId(), $host, $port, $connection->connected, $latencyMs));
 
         if (!$connection->connected) {
             return new CheckResultDto(

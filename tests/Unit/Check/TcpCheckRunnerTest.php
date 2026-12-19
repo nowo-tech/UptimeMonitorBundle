@@ -11,10 +11,12 @@ use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Entity\Tenant;
 use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 use Nowo\UptimeMonitorBundle\Enum\MonitorType;
+use Nowo\UptimeMonitorBundle\Event\CheckConnectionEvent;
 use Nowo\UptimeMonitorBundle\Tests\Support\FakeSocketConnector;
 use Nowo\UptimeMonitorBundle\Tests\Support\OfflineDns;
 use PHPUnit\Framework\Attributes\CoversClass;
 use PHPUnit\Framework\TestCase;
+use Symfony\Component\EventDispatcher\EventDispatcher;
 
 #[CoversClass(TcpCheckRunner::class)]
 final class TcpCheckRunnerTest extends TestCase
@@ -121,5 +123,41 @@ final class TcpCheckRunnerTest extends TestCase
 
         self::assertSame(15.0, $connector->calls[0]['timeout']);
         self::assertSame(1.0, $connector->calls[1]['timeout']);
+    }
+
+    public function testEveryConnectionAttemptDispatchesAConnectionEvent(): void
+    {
+        /** @var list<CheckConnectionEvent> $events */
+        $events     = [];
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(CheckConnectionEvent::class, static function (CheckConnectionEvent $event) use (&$events): void {
+            $events[] = $event;
+        });
+        $up   = new TcpCheckRunner(OfflineDns::guard(['db.example' => ['93.184.216.5']]), true, new FakeSocketConnector(new SocketConnection(true)), new CheckLimits(), $dispatcher);
+        $down = new TcpCheckRunner(OfflineDns::guard(), false, new FakeSocketConnector(new SocketConnection(false, 111, 'Connection refused')), new CheckLimits(), $dispatcher);
+
+        $up->run($this->monitor(['host' => 'db.example', 'port' => 5432]));
+        $down->run($this->monitor(['host' => '127.0.0.1', 'port' => 1]));
+
+        self::assertCount(2, $events);
+        self::assertSame([MonitorType::Tcp, 'main', null, 'db.example', 5432, true], [$events[0]->type, $events[0]->tenantSlug, $events[0]->monitorId, $events[0]->host, $events[0]->port, $events[0]->connected]);
+        self::assertSame(['127.0.0.1', 1, false], [$events[1]->host, $events[1]->port, $events[1]->connected]);
+        self::assertGreaterThanOrEqual(0, $events[1]->latencyMs);
+    }
+
+    public function testARefusedTargetDispatchesNothing(): void
+    {
+        $dispatched = 0;
+        $dispatcher = new EventDispatcher();
+        $dispatcher->addListener(CheckConnectionEvent::class, static function () use (&$dispatched): void {
+            ++$dispatched;
+        });
+        $connector = new FakeSocketConnector(new SocketConnection(true));
+        $runner    = new TcpCheckRunner(OfflineDns::guard(['db.example' => ['10.0.0.5']]), true, $connector, new CheckLimits(), $dispatcher);
+
+        self::assertSame(CheckStatus::Down, $runner->run($this->monitor(['host' => 'db.example']))->status);
+        self::assertSame(CheckStatus::Down, $runner->run($this->monitor(['host' => 'unknown.example']))->status);
+        self::assertSame([], $connector->calls);
+        self::assertSame(0, $dispatched);
     }
 }

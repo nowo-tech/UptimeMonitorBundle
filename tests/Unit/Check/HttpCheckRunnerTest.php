@@ -336,6 +336,26 @@ final class HttpCheckRunnerTest extends TestCase
         self::assertSame(5, $seen[0]['max_redirects']);
     }
 
+    public function testEveryRequestSetsTlsVerificationOverTheClientDefaults(): void
+    {
+        /** @var list<array<string, mixed>> $seen */
+        $seen   = [];
+        $client = (new MockHttpClient(static function (string $method, string $url, array $options) use (&$seen): MockResponse {
+            $seen[] = $options;
+
+            return new MockResponse('ok');
+        }))->withOptions(['verify_peer' => false, 'verify_host' => false, 'max_redirects' => 50, 'timeout' => 600.0]);
+        $monitor = $this->createMonitor(MonitorType::Https);
+        $monitor->setConfig(['url' => 'https://example.test/', 'timeout' => 10, 'max_redirects' => 2]);
+
+        self::assertSame(CheckStatus::Up, $this->createRunner($client)->run($monitor)->status);
+
+        self::assertTrue($seen[0]['verify_peer'], 'a host client (checks.http_client) cannot turn TLS verification off');
+        self::assertTrue($seen[0]['verify_host']);
+        self::assertSame(2, $seen[0]['max_redirects']);
+        self::assertSame(10.0, $seen[0]['timeout']);
+    }
+
     public function testBodyIsNotReadWithoutKeyword(): void
     {
         $response = $this->createMock(ResponseInterface::class);

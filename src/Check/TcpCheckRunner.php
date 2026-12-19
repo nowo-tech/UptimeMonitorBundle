@@ -9,8 +9,10 @@ use Nowo\UptimeMonitorBundle\Check\Network\StreamSocketConnector;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
 use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 use Nowo\UptimeMonitorBundle\Enum\MonitorType;
+use Nowo\UptimeMonitorBundle\Event\CheckConnectionEvent;
 use Nowo\UptimeMonitorBundle\Model\CheckResultDto;
 use Nowo\UptimeMonitorBundle\Security\MonitorUrlSsrfGuard;
+use Psr\EventDispatcher\EventDispatcherInterface;
 
 use function is_string;
 use function sprintf;
@@ -31,12 +33,14 @@ final readonly class TcpCheckRunner implements CheckRunnerInterface
      * @param bool $blockPrivateUrls Whether private / local targets are refused (`checks.block_private_urls`)
      * @param SocketConnectorInterface $connector Opens the TCP connection
      * @param CheckLimits $limits Global caps; the monitor timeout is clamped to `checks.max_timeout_seconds`
+     * @param EventDispatcherInterface|null $eventDispatcher Dispatches {@see CheckConnectionEvent} after each connection attempt (since 1.46)
      */
     public function __construct(
         private MonitorUrlSsrfGuard $ssrfGuard = new MonitorUrlSsrfGuard(),
         private bool $blockPrivateUrls = true,
         private SocketConnectorInterface $connector = new StreamSocketConnector(),
         private CheckLimits $limits = new CheckLimits(),
+        private ?EventDispatcherInterface $eventDispatcher = null,
     ) {
     }
 
@@ -78,6 +82,7 @@ final readonly class TcpCheckRunner implements CheckRunnerInterface
         $start      = hrtime(true);
         $connection = $this->connector->connect(sprintf('tcp://%s:%d', $connectHost, $port), $timeout);
         $latencyMs  = (int) ((hrtime(true) - $start) / 1_000_000);
+        $this->eventDispatcher?->dispatch(new CheckConnectionEvent($monitor->getType(), $monitor->getTenant()->getSlug(), $monitor->getId(), $host, $port, $connection->connected, $latencyMs));
 
         if (!$connection->connected) {
             return new CheckResultDto(

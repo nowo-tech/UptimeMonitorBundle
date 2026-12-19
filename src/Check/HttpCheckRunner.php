@@ -50,7 +50,10 @@ final readonly class HttpCheckRunner implements CheckRunnerInterface
     /**
      * Creates the HTTP runner; the defaults block private targets and use the system clock and real sockets.
      *
-     * @param HttpClientInterface|null $httpClient HTTP client (a default client is created when null)
+     * @param HttpClientInterface|null $httpClient HTTP client (`checks.http_client` since 1.46, else the autowired
+     *                                             one; a default client is created when null). The SSRF guard still
+     *                                             wraps it and every request sets its own timeouts, redirects and TLS
+     *                                             verification
      * @param MonitorUrlSsrfGuard $ssrfGuard Validates targets against private and local networks
      * @param bool $blockPrivateUrls Whether private / local targets are refused (`checks.block_private_urls`)
      * @param ClockInterface $clock Clock for the certificate expiry check
@@ -138,10 +141,11 @@ final readonly class HttpCheckRunner implements CheckRunnerInterface
                 $options['headers'] = $headers;
             }
 
-            if ($settings->isIgnoreTlsErrors()) {
-                $options['verify_peer'] = false;
-                $options['verify_host'] = false;
-            }
+            // Set on every request (1.46): a host client (`checks.http_client`) cannot turn TLS verification off; only
+            // the monitor's own ignore_tls setting does.
+            $verifyTls              = !$settings->isIgnoreTlsErrors();
+            $options['verify_peer'] = $verifyTls;
+            $options['verify_host'] = $verifyTls;
 
             if ($proxy !== null) {
                 $options['proxy'] = $proxy;

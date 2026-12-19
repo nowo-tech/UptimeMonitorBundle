@@ -25,6 +25,7 @@ nowo_uptime_monitor:
         max_body_bytes: 1048576    # HTTP body read only for a keyword, at most this many bytes
         max_redirects: 20          # cap of the per-monitor redirect limit
         max_scan_seconds: 300      # time budget of one due-check scan; 0 = none (left-over monitors run next tick)
+        http_client: null          # since 1.46: service id of the HttpClient of HTTP checks; null = the autowired one (see "HTTP client of the checks")
     scheduler:
         enabled: true
         mode: scheduler   # scheduler | cron | messenger
@@ -334,6 +335,48 @@ execution fails (e.g. the database write) is logged and skipped, the scan goes o
 and metadata (strings ≤ 1000 characters, ≤ 50 entries per list, ≤ 4 levels) are scrubbed to valid UTF-8 before they are
 stored. If a flush still closes the entity manager, the scan resets it through the Doctrine registry, reschedules the
 failing monitor (`next_check_at` = now + interval) and continues with the remaining monitors.
+
+### HTTP client of the checks (1.46)
+
+By default the HTTP / HTTPS checks use the autowired `HttpClientInterface` (the framework `http_client` when the host
+has one, else a plain client). `checks.http_client` takes a service id (with or without `@`) instead, for example a
+scoped client or one decorated to count outbound calls, so a host does not have to redefine the runner service:
+
+```yaml
+framework:
+    http_client:
+        scoped_clients:
+            uptime.http_client:
+                scope: '.*'            # every monitored URL; no base_uri, no default headers
+
+nowo_uptime_monitor:
+    checks:
+        http_client: uptime.http_client
+```
+
+The host client cannot loosen the checks:
+
+- with `checks.block_private_urls: true` the SSRF guard still wraps it: every target, redirect hop and connected IP
+  is validated (DNS rebinding), and a blocked target never reaches the client;
+- every request sets its own `timeout` and `max_duration` (capped by `checks.max_timeout_seconds`), `max_redirects`
+  (capped by `checks.max_redirects`) and `verify_peer` / `verify_host` (`true` unless the monitor itself has
+  `ignore_tls`); the body is read only for a keyword, at most `checks.max_body_bytes`.
+
+Rules for the client you pass:
+
+- **No secrets in logs or traces.** Checks send the monitor's headers and basic-auth credentials (`Authorization`),
+  URLs may hold tokens in their query and the body is the monitor's own. A decorator or logger on that client must
+  never record request headers, URL queries or request / response bodies; record the host, method, status and
+  duration only.
+- **No `retry_failed`.** A check may use `POST`, `PUT` or `DELETE` with a body: a retried request repeats it on the
+  monitored service. The bundle already retries a failed check on its own schedule (`retry` settings).
+- **Not the framework `http_client` itself in production.** Pointing it at `http_client` (or a scoped client of it)
+  puts every check in the profiler and the HttpClient logger in `kernel.debug`, and shares its default options
+  (base URI, headers) with the rest of the application. Use a dedicated client.
+
+The value is read when the container is built (env-only). TCP and SSL checks open their own sockets, not HTTP
+requests: count them with `Event\CheckConnectionEvent` (`UptimeEvents::CHECK_CONNECTION`, see
+[USAGE](USAGE.md#host-integration-tenants-access-events)).
 
 ### Embedding the pages in a host (1.12)
 

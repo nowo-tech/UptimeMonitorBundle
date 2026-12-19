@@ -526,6 +526,12 @@ superclass or trait to extend. The current user is passed to the access checker 
   after the commit.
 - `Event\MonitorQuotaCheckEvent` (`UptimeEvents::MONITOR_QUOTA_CHECK`): cancellable check before an admin-UI create
   or resume. Call `deny()` and do not throw.
+- `Event\CheckConnectionEvent` (`UptimeEvents::CHECK_CONNECTION`, since 1.46): after each connection attempt of a
+  TCP or SSL check, connected or not. Scalars only: `type` (`MonitorType::Tcp` / `Ssl`), tenant slug, monitor id,
+  host (as configured), port, `connected` and `latencyMs`. A target the SSRF guard refuses, an unresolvable host or
+  invalid SPKI pins make no attempt and dispatch nothing. Use it to count these outbound connections next to the HTTP
+  requests of the checks (their client is `checks.http_client`). Listeners run inside the check: keep them cheap and
+  do not throw (the check would be stored as `unknown`).
 
 **Driving it from your application.** Type-hint the interfaces (since 1.25), both autowirable:
 `Service\TenantProvisionerInterface` (`ensure($slug, $name)` / `setEnabled($slug, false)`) for tenants, and
