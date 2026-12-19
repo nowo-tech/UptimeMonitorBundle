@@ -19,6 +19,7 @@ use PHPUnit\Framework\TestCase;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
 #[CoversClass(TcpCheckRunner::class)]
+#[CoversClass(CheckConnectionEvent::class)]
 final class TcpCheckRunnerTest extends TestCase
 {
     /**
