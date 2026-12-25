@@ -60,6 +60,10 @@ class Monitor
     #[ORM\Column(name: 'last_alert_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
     private ?DateTimeImmutable $lastAlertAt = null;
 
+    /** Since 1.47: when the known status last changed (the check that set it); null before the first change seen. */
+    #[ORM\Column(name: 'status_changed_at', type: Types::DATETIME_IMMUTABLE, nullable: true)]
+    private ?DateTimeImmutable $statusChangedAt = null;
+
     #[ORM\Column(type: Types::DATETIME_IMMUTABLE)]
     private DateTimeImmutable $createdAt;
 
@@ -336,6 +340,26 @@ class Monitor
     {
         // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
         $this->lastKnownStatus = $lastKnownStatus;
+
+        return $this;
+    }
+
+    /**
+     * Returns when the known status last changed (since 1.47): the time of the check that set the current status;
+     * null before the first change the bundle stored (monitors of 1.46 until their next change or the backfill).
+     */
+    public function getStatusChangedAt(): ?DateTimeImmutable
+    {
+        return $this->statusChangedAt;
+    }
+
+    /**
+     * Sets when the known status last changed (since 1.47).
+     */
+    public function setStatusChangedAt(?DateTimeImmutable $statusChangedAt): self
+    {
+        // @igor-ignore - Doctrine entity field; instance-scoped, not a shared service.
+        $this->statusChangedAt = $statusChangedAt;
 
         return $this;
     }

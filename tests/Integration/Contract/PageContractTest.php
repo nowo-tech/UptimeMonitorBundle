@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\UptimeMonitorBundle\Tests\Integration\Contract;
 
+use DateTimeImmutable;
 use LogicException;
 use Nowo\UiKitBundle\Test\PageContractTestCase;
 use Nowo\UiKitBundle\Test\PageFixture;
@@ -344,6 +345,48 @@ final class PageContractTest extends PageContractTestCase
     }
 
     /**
+     * 1.47 (web_ui.monitor_show.header.meta / status_since): the "since" in the header badge (header.status) and in the
+     * details card badge, with its title and live-script attributes; the meta line is the escaped header intro.
+     */
+    public function testTheStatusSinceAndTheHeaderMeta(): void
+    {
+        $since   = ['at' => new DateTimeImmutable('2026-10-26 10:42:00+00:00'), 'today' => true, 'text' => 'since 10:42', 'template' => 'since %time%'];
+        $context = PageFixtures::monitorShow();
+        $page    = $context['page'];
+        self::assertInstanceOf(ShowPage::class, $page);
+        $context['page'] = new ShowPage(
+            new PageHeader('API health', 'https://example.com/<health> · HTTPS · every 60 s · last check 2 min ago', $page->header->actions, back: $page->header->back),
+            $page->sections,
+            bundle: UptimePages::BUNDLE,
+            attributes: ['data-testid' => 'uptime-monitor'],
+        );
+
+        $header = $this->renderPage(new PageFixture(self::VIEWS . 'monitor/show.html.twig', [
+            'monitor_layout'       => MonitorShowLayout::resolve(['header' => ['status' => true, 'meta' => true, 'status_since' => true]]),
+            'monitor_status_since' => $since,
+        ] + $context))->html;
+        self::assertMatchesRegularExpression('#data-detail-status[^>]*>\s*Down since 10:42\s*<#', $header);
+        self::assertStringContainsString('data-status-since="2026-10-26T10:42:00+00:00"', $header);
+        self::assertStringContainsString('data-status-since-text="since 10:42"', $header);
+        self::assertStringContainsString('data-status-since-template="since %time%"', $header);
+        self::assertStringContainsString('title="2026-10-26 10:42:00', $header);
+        self::assertStringNotContainsString('<health>', $header, 'the meta intro is never printed raw');
+        self::assertStringNotContainsString('uptime-details-status', $header, 'the badge moved into the header');
+
+        $card = $this->renderPage(new PageFixture(self::VIEWS . 'monitor/show.html.twig', [
+            'monitor_layout'       => MonitorShowLayout::resolve(['header' => ['status_since' => true]]),
+            'monitor_status_since' => $since,
+        ] + PageFixtures::monitorShow()))->html;
+        self::assertMatchesRegularExpression('#<span class="uptime-status-badge uptime-status-badge--down[^"]*" data-detail-status[^>]*data-status-since="2026-10-26T10:42:00\+00:00"[^>]*title="2026-10-26 10:42:00[^"]*">Down since 10:42</span>#', $card);
+
+        $none = $this->renderPage(new PageFixture(self::VIEWS . 'monitor/show.html.twig', [
+            'monitor_layout'       => MonitorShowLayout::resolve(['header' => ['status' => true, 'status_since' => true]]),
+            'monitor_status_since' => null,
+        ] + PageFixtures::monitorShow()))->html;
+        self::assertStringNotContainsString('data-status-since', $none, 'no stored change: the plain badge');
+    }
+
+    /**
      * @return iterable<string, array{string, string}>
      */
     public static function monitorShowBcCases(): iterable
@@ -380,7 +423,8 @@ final class PageContractTest extends PageContractTestCase
         }
         $layout = MonitorShowLayout::resolve($defaults);
         $old    = ['monitor_layout' => ['charts' => $layout['charts'], 'slots' => $layout['slots']]] + $context;
-        $new    = ['monitor_layout' => $layout, 'monitor_root_attributes' => [], 'log_sort' => null] + $context;
+        // 1.47: the header meta and status since variables exist and are null by default.
+        $new = ['monitor_layout' => $layout, 'monitor_root_attributes' => [], 'log_sort' => null, 'monitor_header_meta' => null, 'monitor_status_since' => null] + $context;
 
         self::assertSame(
             $this->renderWithTheme($theme, new PageFixture('bc/monitor_show_v1.29.0.html.twig', $old)),

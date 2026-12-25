@@ -185,8 +185,9 @@ final class ConfigurationTest extends TestCase
             'slots'  => ['figures' => null, 'charts' => null, 'details' => null, 'history' => null, 'log' => null],
             'order'  => [],
             // 1.30: log and header options, off by default (the 1.29 page).
-            'log'    => ['sortable' => false, 'align_numbers' => false, 'time_format' => 'Y-m-d H:i:s', 'time_title_format' => null, 'per_page' => null],
-            'header' => ['actions_layout' => 'toolbar', 'status' => false, 'icons' => []],
+            'log' => ['sortable' => false, 'align_numbers' => false, 'time_format' => 'Y-m-d H:i:s', 'time_title_format' => null, 'per_page' => null],
+            // 1.47: header meta and status since, off by default (the 1.46 page).
+            'header' => ['actions_layout' => 'toolbar', 'status' => false, 'meta' => false, 'status_since' => false, 'since_time_format' => 'H:i', 'since_date_format' => 'Y-m-d H:i', 'icons' => []],
         ], $config['web_ui']['monitor_show']);
         self::assertNull($config['web_ui']['settings']['sections_resolver']);
         self::assertFalse($config['web_ui']['strict_tenant_paths']);
@@ -237,6 +238,9 @@ final class ConfigurationTest extends TestCase
         yield 'unknown layout' => [['header' => ['actions_layout' => 'grid']]];
         yield 'empty time format' => [['log' => ['time_format' => '']]];
         yield 'per page too small' => [['log' => ['per_page' => 1]]];
+        yield 'empty since time format (1.47)' => [['header' => ['since_time_format' => '']]];
+        yield 'empty since date format (1.47)' => [['header' => ['since_date_format' => '']]];
+        yield 'meta not a boolean (1.47)' => [['header' => ['meta' => 'yes']]];
     }
 
     /**

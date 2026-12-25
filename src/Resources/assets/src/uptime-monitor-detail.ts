@@ -25,6 +25,8 @@ type LatencySeries = {
 export type HistoryPayload = {
   last_status: string | null;
   last_checked_at: string | null;
+  /** Since 1.47: ATOM time of the last status change (null while unknown); absent from older servers. */
+  status_since?: string | null;
   uptime_24h: number | null;
   uptime_30d: number | null;
   history: { status: string; checked_at: string }[];
@@ -129,7 +131,7 @@ type StatusBadges = Record<string, { label: string; class: string; tone?: string
  * sits in the details card header, outside the root); without `data-status-badges` (a host template of 1.16) the
  * 1.x classes and the status name.
  */
-function applyStatus(root: HTMLElement, status: string): void {
+function applyStatus(root: HTMLElement, status: string, since: string | null | undefined): void {
   const statusEl =
     root.querySelector<HTMLElement>('[data-detail-status]') ??
     root.ownerDocument.querySelector<HTMLElement>('[data-detail-status]');
@@ -139,15 +141,39 @@ function applyStatus(root: HTMLElement, status: string): void {
   const badges = parseJson<StatusBadges>(statusEl.dataset.statusBadges);
   const badge = badges?.[status] ?? badges?.unknown;
   statusEl.className = badge?.class ?? `uptime-detail-status uptime-status-${status}`;
-  statusEl.textContent = badge === undefined ? status : badge.label;
+  const label = badge === undefined ? status : badge.label;
+  const sinceText = statusSinceText(statusEl, since);
+  statusEl.textContent = sinceText === null ? label : `${label} ${sinceText}`;
   if (badge?.tone !== undefined && statusEl.dataset.nowoUiPageStatus !== undefined) {
     statusEl.dataset.nowoUiPageStatus = badge.tone;
   }
 }
 
+/**
+ * Since 1.47 (`web_ui.monitor_show.header.status_since`): the "since" text of the badge. The server-rendered text is
+ * kept while the change time is the rendered one; a new change time reads as the `data-status-since-template` with
+ * the `H:i` wall-clock time of the ATOM value (the server's zone, like the last check time); none without a template
+ * (the option off, a host template of 1.46) or without a change time. Exported for tests.
+ */
+export function statusSinceText(statusEl: HTMLElement, since: string | null | undefined): string | null {
+  const template = statusEl.dataset.statusSinceTemplate;
+  if (template === undefined || since === undefined || since === null || since.length < 16) {
+    return null;
+  }
+  if (since === statusEl.dataset.statusSince && statusEl.dataset.statusSinceText !== undefined) {
+    return statusEl.dataset.statusSinceText;
+  }
+  const text = template.replace('%time%', since.slice(11, 16));
+  statusEl.dataset.statusSince = since;
+  statusEl.dataset.statusSinceText = text;
+  statusEl.title = since.replace('T', ' ').slice(0, 19);
+
+  return text;
+}
+
 /** Applies the history API payload to the detail page. Exported for tests. */
 export function applyHistoryPayload(root: HTMLElement, payload: HistoryPayload): void {
-  applyStatus(root, payload.last_status ?? 'unknown');
+  applyStatus(root, payload.last_status ?? 'unknown', payload.status_since);
 
   const checkedEl = root.querySelector<HTMLElement>('[data-detail-checked]');
   if (checkedEl !== null && payload.last_checked_at !== null) {

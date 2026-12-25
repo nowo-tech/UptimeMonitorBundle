@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Nowo\UptimeMonitorBundle\Controller;
 
 use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Nowo\UiKitBundle\View\Action;
 use Nowo\UiKitBundle\View\BackLink;
@@ -45,6 +46,7 @@ use Nowo\UptimeMonitorBundle\Service\DashboardViewBuilder;
 use Nowo\UptimeMonitorBundle\Service\MonitorFactory;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 use Nowo\UptimeMonitorBundle\Ui\MonitorHeaderActions;
+use Nowo\UptimeMonitorBundle\Ui\MonitorHeaderMeta;
 use Nowo\UptimeMonitorBundle\Ui\MonitorLogSort;
 use Nowo\UptimeMonitorBundle\Ui\MonitorShowLayout;
 use Nowo\UptimeMonitorBundle\Ui\UptimeActions;
@@ -65,6 +67,8 @@ use Symfony\Component\Routing\Generator\UrlGeneratorInterface;
 use Symfony\Component\Security\Core\Authentication\Token\Storage\TokenStorageInterface;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 use Symfony\Contracts\Translation\TranslatorInterface;
+use Twig\Environment;
+use Twig\Extension\CoreExtension;
 
 use function array_filter;
 use function array_keys;
@@ -72,6 +76,7 @@ use function array_reverse;
 use function array_slice;
 use function array_values;
 use function count;
+use function date_default_timezone_get;
 use function get_object_vars;
 use function in_array;
 use function is_array;
@@ -228,11 +233,22 @@ final class MonitorController extends AbstractUptimeController
         $perPage = $layout['log']['per_page'] ?? $this->perPage();
         $pager   = Pagination::fromTotal(count($log), $request?->query->getInt('page', 1) ?? 1, $perPage, [$perPage], query: $sort?->query() ?? [], variant: Pagination::VARIANT_COMPACT);
 
+        // Since 1.47 (web_ui.monitor_show.header.meta / status_since): request-scoped values, never kept on the service.
+        $now        = $this->clock->now();
+        $headerMeta = $layout['header']['meta'] ? MonitorHeaderMeta::meta($monitor, $latest, $now, $this->translator) : null;
+        $since      = $layout['header']['status_since']
+            ? MonitorHeaderMeta::statusSince($monitor, $latest, $now, $this->twigTimezone(), $layout['header']['since_time_format'], $layout['header']['since_date_format'], $this->translator)
+            : null;
+
         return $this->render($this->pages->template('monitor_show', '@NowoUptimeMonitorBundle/monitor/show.html.twig'), $this->pages->context([
-            'page'           => $this->buildShowPage($tenantSlug, $monitor, $event, $layout['header']),
-            'page_sections'  => ['before' => $event->getSections('before'), 'after' => $event->getSections('after')],
-            'log_events'     => array_slice($log, ($pager->page - 1) * $perPage, $perPage),
-            'log_pagination' => $pager,
+            'page' => $this->buildShowPage($tenantSlug, $monitor, $event, $layout['header'], $headerMeta['text'] ?? null),
+            // Since 1.47: null unless web_ui.monitor_show.header.meta (the intro then carries `text`).
+            'monitor_header_meta' => $headerMeta,
+            // Since 1.47: null unless web_ui.monitor_show.header.status_since and a change is stored for the shown status.
+            'monitor_status_since' => $since,
+            'page_sections'        => ['before' => $event->getSections('before'), 'after' => $event->getSections('after')],
+            'log_events'           => array_slice($log, ($pager->page - 1) * $perPage, $perPage),
+            'log_pagination'       => $pager,
             // Since 1.30: the sortable log headers (null unless web_ui.monitor_show.log.sortable).
             'log_sort' => $sort?->view($this->logSortLinks($request, $showRoute ?? 'nowo_uptime_monitor_show', $tenantSlug, $id, $sort)),
             // Since 1.30: the root attributes listeners of MonitorShowLiveUpdatesEvent added (validated names).
@@ -666,11 +682,12 @@ final class MonitorController extends AbstractUptimeController
      * Monitor detail view model: name, target, back link, the monitor actions of {@see UptimeActions} (edit opens the
      * monitor form dialog, a plain link without JavaScript; pause / resume; delete behind a confirm) and the host's
      * ({@see UptimePageEvent}), and the details section (the project only when the form keeps that field). Since 1.30
-     * the header follows `web_ui.monitor_show.header` (actions layout, icon buttons).
+     * the header follows `web_ui.monitor_show.header` (actions layout, icon buttons); since 1.47 `$intro` (the
+     * header meta line, already translated and masked) replaces the masked target.
      *
-     * @param array{actions_layout: string, status: bool, icons: array<string, string>} $header `web_ui.monitor_show.header`
+     * @param array{actions_layout: string, status: bool, icons: array<string, string>, meta: bool, status_since: bool, since_time_format: string, since_date_format: string} $header `web_ui.monitor_show.header`
      */
-    private function buildShowPage(string $tenantSlug, Monitor $monitor, UptimePageEvent $event, array $header): ShowPage
+    private function buildShowPage(string $tenantSlug, Monitor $monitor, UptimePageEvent $event, array $header, ?string $intro = null): ShowPage
     {
         $parent  = $monitor->getParent();
         $actions = match (true) {
@@ -703,7 +720,7 @@ final class MonitorController extends AbstractUptimeController
         return new ShowPage(
             new PageHeader(
                 $monitor->getName(),
-                SecretRedactor::maskUrl($monitor->getTarget()),
+                $intro ?? SecretRedactor::maskUrl($monitor->getTarget()),
                 [...$actions, ...$pushActions, ...$event->getActions()],
                 back: $this->pages->backLinks() ? new BackLink($this->dashboardUrl($tenantSlug), UptimePages::label('nav.dashboard')) : null,
                 actionsLayout: $header['actions_layout'],
@@ -823,10 +840,22 @@ final class MonitorController extends AbstractUptimeController
     }
 
     /**
+     * Time zone of the Twig `date` filter (since 1.47): the "since" of the status badge is judged and printed in the
+     * zone of every other time on the page; PHP's default zone without Twig's core extension.
+     */
+    private function twigTimezone(): DateTimeZone
+    {
+        $twig = $this->container->has('twig') ? $this->container->get('twig') : null;
+        $core = $twig instanceof Environment && $twig->hasExtension(CoreExtension::class) ? $twig->getExtension(CoreExtension::class) : null;
+
+        return $core instanceof CoreExtension ? $core->getTimezone() : new DateTimeZone(date_default_timezone_get());
+    }
+
+    /**
      * The monitor page regions (`web_ui.monitor_show`, since 1.21): chart mode and slot templates; since 1.30 the region
      * order, the check log options and the header options (the defaults render the 1.29 page).
      *
-     * @return array{charts: string, slots: array<string, string|null>, order: list<string>, log: array{sortable: bool, align_numbers: bool, time_format: string, time_title_format: string|null, per_page: int|null}, header: array{actions_layout: string, status: bool, icons: array<string, string>}}
+     * @return array{charts: string, slots: array<string, string|null>, order: list<string>, log: array{sortable: bool, align_numbers: bool, time_format: string, time_title_format: string|null, per_page: int|null}, header: array{actions_layout: string, status: bool, icons: array<string, string>, meta: bool, status_since: bool, since_time_format: string, since_date_format: string}}
      */
     private function monitorShowLayout(): array
     {

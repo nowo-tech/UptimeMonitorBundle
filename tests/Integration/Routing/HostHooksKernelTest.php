@@ -84,6 +84,15 @@ final class HostHooksKernelTest extends TestCase
         self::assertStringContainsString('uptime-metrics-cards', $html);
     }
 
+    public function testTheHeaderMetaReachesTheRealPageHeader(): void
+    {
+        $html = $this->monitorPage(['header' => ['status' => true, 'meta' => true, 'status_since' => true]]);
+
+        self::assertMatchesRegularExpression('#<p class="nowo-ui-page-header__intro[^"]*">[^<]*api\.test/ · HTTPS · every 60 s · not checked yet</p>#', $html, '1.47: the translated meta line is the intro');
+        self::assertStringNotContainsString('placeholder', $html, 'the target stays masked');
+        self::assertStringNotContainsString('data-status-since', $html, 'never checked: no since');
+    }
+
     public function testWithoutConfigurationTheBundleRegionsRender(): void
     {
         $html = $this->monitorPage([]);

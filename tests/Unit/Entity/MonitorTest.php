@@ -54,6 +54,17 @@ final class MonitorTest extends TestCase
         self::assertNotNull($monitor->getNextCheckAt());
     }
 
+    public function testStatusChangedAtStartsUnknown(): void
+    {
+        $monitor = new Monitor(new Tenant('main', 'Main'), 'API', MonitorType::Https, 'https://x.test');
+        self::assertNull($monitor->getStatusChangedAt());
+
+        $at = new DateTimeImmutable('2026-12-24 10:42:00');
+        self::assertSame($monitor, $monitor->setStatusChangedAt($at));
+        self::assertSame($at, $monitor->getStatusChangedAt());
+        self::assertNull($monitor->setStatusChangedAt(null)->getStatusChangedAt());
+    }
+
     public function testScheduleNextCheckAdvancesNextCheckAt(): void
     {
         $monitor = new Monitor(new Tenant('main', 'Main'), 'API', MonitorType::Https, 'https://x.test');
