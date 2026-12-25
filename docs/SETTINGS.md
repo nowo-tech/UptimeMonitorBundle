@@ -51,7 +51,7 @@ This adds `uptime_tenant.settings` and the `uptime_tag` table when missing (idem
 
 | Setting key | Form field | Default | Notes |
 |-------------|------------|---------|-------|
-| `display_timezone` | Display timezone | `auto` | `auto` uses the browser timezone in the UI |
+| `display_timezone` | Display timezone | `auto` | Stored, not applied yet: the pages print times in the Twig date time zone (`twig.date.timezone`, else PHP's default), whatever this says (`auto` = meant for the browser zone) |
 | `server_timezone` | Server timezone | `UTC` | PHP timezone name, e.g. `Europe/Madrid` |
 | `search_engine_index` | Allow indexing | `false` | When false, emits `<meta name="robots" content="noindex">` |
 | `entry_page` | Entry page | `dashboard` | `dashboard` or `status` (reserved for future redirect) |
