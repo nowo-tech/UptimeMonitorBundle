@@ -94,6 +94,27 @@ final class StatusSinceBackfillDbTest extends TestCase
         self::assertSame('2026-12-24 12:00:00', $this->since($monitor));
     }
 
+    public function testResultsOnTheSameSecondAreOrderedByTheirId(): void
+    {
+        // Known up; the latest other status (down) and the up after it were stored on the same second.
+        $monitor = $this->monitor($this->main, 'tie', CheckStatus::Up, ['up' => '09:00', 'down' => '09:01', 'up2' => '09:01', 'up3' => '09:02']);
+        // The reverse order on the same second: the latest result is down, not the known status.
+        $reverse = $this->monitor($this->main, 'reverse', CheckStatus::Up, ['up' => '09:01', 'down' => '09:01']);
+        $this->em->flush();
+
+        self::assertSame(['scanned' => 2, 'filled' => 1], (new StatusSinceBackfillService($this->em))->backfill());
+        self::assertSame('2026-12-24 09:01:00', $this->since($monitor), 'the up stored after the down on 09:01');
+        self::assertNull($this->since($reverse));
+    }
+
+    public function testAnUnknownTenantFails(): void
+    {
+        $tester = new CommandTester(new BackfillStatusSinceCommand(new StatusSinceBackfillService($this->em)));
+
+        self::assertSame(Command::FAILURE, $tester->execute(['--tenant' => 'nope']));
+        self::assertStringContainsString('Tenant "nope" not found', $tester->getDisplay());
+    }
+
     public function testAnEmptyTenantOptionIsRefused(): void
     {
         $tester = new CommandTester(new BackfillStatusSinceCommand(new StatusSinceBackfillService($this->em)));

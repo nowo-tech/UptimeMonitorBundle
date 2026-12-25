@@ -6,17 +6,19 @@ namespace Nowo\UptimeMonitorBundle\Service;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Types\Types;
+use Doctrine\ORM\AbstractQuery;
 use Doctrine\ORM\EntityManagerInterface;
 use Nowo\UptimeMonitorBundle\Doctrine\UptimeRowLock;
 use Nowo\UptimeMonitorBundle\Entity\CheckResult;
 use Nowo\UptimeMonitorBundle\Entity\Monitor;
+use Nowo\UptimeMonitorBundle\Entity\Tenant;
 use Nowo\UptimeMonitorBundle\Enum\CheckStatus;
 use Nowo\UptimeMonitorBundle\Transaction\UptimeTransactionRunner;
 
 use function array_map;
 use function array_values;
 use function count;
-use function is_string;
+use function is_array;
 use function max;
 
 /**
@@ -69,9 +71,19 @@ final readonly class StatusSinceBackfillService
                 }
                 $afterId = $id;
             }
+            // The bundle's own manager: the monitors and results this page loaded are released before the next one.
+            $this->entityManager->clear();
         } while (count($ids) >= max(1, $batchSize));
 
         return ['scanned' => $scanned, 'filled' => $filled];
+    }
+
+    /**
+     * Whether a tenant with this slug exists (the command refuses an unknown `--tenant`).
+     */
+    public function tenantExists(string $slug): bool
+    {
+        return $this->entityManager->getRepository(Tenant::class)->findOneBy(['slug' => $slug]) instanceof Tenant;
     }
 
     /**
@@ -96,36 +108,54 @@ final readonly class StatusSinceBackfillService
     }
 
     /**
-     * First kept check after the latest one whose status differs from `$status`; null when none differs.
+     * First kept check after the latest one whose status differs from `$status`; null when none differs. Both reads
+     * are `ORDER BY checked_at, id … LIMIT 1` on the monitor's results (a scan of its `(monitor, checked_at)` index
+     * that stops at the first row, not an aggregate over every kept result), under the monitor row lock. The id breaks
+     * ties on the same second: results are inserted under that lock, so the id order is the commit order.
      */
     private function changeTime(Monitor $monitor, CheckStatus $status): ?DateTimeImmutable
     {
         $other = $this->entityManager->createQueryBuilder()
-            ->select('MAX(r.checkedAt)')
+            ->select('r.checkedAt AS at', 'r.id AS id')
             ->from(CheckResult::class, 'r')
             ->where('r.monitor = :monitor')
             ->andWhere('r.status <> :status')
             ->setParameter('monitor', $monitor)
             ->setParameter('status', $status->value)
+            ->orderBy('r.checkedAt', 'DESC')
+            ->addOrderBy('r.id', 'DESC')
+            ->setMaxResults(1)
             ->getQuery()
-            ->getSingleScalarResult();
-        if (!is_string($other)) {
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
+        if (!is_array($other)) {
             return null;
         }
 
         $first = $this->entityManager->createQueryBuilder()
-            ->select('MIN(r.checkedAt)')
+            ->select('r.checkedAt AS at')
             ->from(CheckResult::class, 'r')
             ->where('r.monitor = :monitor')
-            ->andWhere('r.checkedAt > :other')
+            ->andWhere('r.checkedAt > :at OR (r.checkedAt = :at AND r.id > :id)')
             ->setParameter('monitor', $monitor)
-            ->setParameter('other', $other)
+            ->setParameter('at', $this->time($other['at']), Types::DATETIME_IMMUTABLE)
+            ->setParameter('id', (int) $other['id'])
+            ->orderBy('r.checkedAt', 'ASC')
+            ->addOrderBy('r.id', 'ASC')
+            ->setMaxResults(1)
             ->getQuery()
-            ->getSingleScalarResult();
+            ->getOneOrNullResult(AbstractQuery::HYDRATE_ARRAY);
 
-        return is_string($first)
-            ? $this->entityManager->getConnection()->convertToPHPValue($first, Types::DATETIME_IMMUTABLE)
-            : null;
+        return is_array($first) ? $this->time($first['at']) : null;
+    }
+
+    /**
+     * A selected `checkedAt` as a PHP time (the hydrator converts mapped fields; a raw value is converted here).
+     */
+    private function time(mixed $value): DateTimeImmutable
+    {
+        return $value instanceof DateTimeImmutable
+            ? $value
+            : $this->entityManager->getConnection()->convertToPHPValue($value, Types::DATETIME_IMMUTABLE);
     }
 
     /**

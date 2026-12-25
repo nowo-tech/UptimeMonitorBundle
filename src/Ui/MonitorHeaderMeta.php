@@ -123,4 +123,22 @@ final class MonitorHeaderMeta
             'template' => $translator->trans('monitor.show.status_since_time', ['%time%' => '%time%'], UptimeTranslation::DOMAIN),
         ];
     }
+
+    /**
+     * What the live script needs to write a "since" of its own (since 1.47, whenever `header.status_since` is on, also
+     * without a stored change, so a change seen live can show one): the "today" template (`%time%`), the other-day
+     * template (`%date%`), the page's render date and the zone name, both of the Twig date time zone. The script fills
+     * them with the `H:i` / `Y-m-d H:i` wall clock of the change in that zone.
+     *
+     * @return array{template: string, date_template: string, today: string, zone: string}
+     */
+    public static function liveSince(DateTimeImmutable $now, DateTimeZone $timezone, TranslatorInterface $translator): array
+    {
+        return [
+            'template'      => $translator->trans('monitor.show.status_since_time', ['%time%' => '%time%'], UptimeTranslation::DOMAIN),
+            'date_template' => $translator->trans('monitor.show.status_since_date', ['%date%' => '%date%'], UptimeTranslation::DOMAIN),
+            'today'         => $now->setTimezone($timezone)->format('Y-m-d'),
+            'zone'          => $timezone->getName(),
+        ];
+    }
 }

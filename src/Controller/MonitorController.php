@@ -236,8 +236,9 @@ final class MonitorController extends AbstractUptimeController
         // Since 1.47 (web_ui.monitor_show.header.meta / status_since): request-scoped values, never kept on the service.
         $now        = $this->clock->now();
         $headerMeta = $layout['header']['meta'] ? MonitorHeaderMeta::meta($monitor, $latest, $now, $this->translator) : null;
-        $since      = $layout['header']['status_since']
-            ? MonitorHeaderMeta::statusSince($monitor, $latest, $now, $this->twigTimezone(), $layout['header']['since_time_format'], $layout['header']['since_date_format'], $this->translator)
+        $zone       = $layout['header']['status_since'] ? $this->twigTimezone() : null;
+        $since      = $zone instanceof DateTimeZone
+            ? MonitorHeaderMeta::statusSince($monitor, $latest, $now, $zone, $layout['header']['since_time_format'], $layout['header']['since_date_format'], $this->translator)
             : null;
 
         return $this->render($this->pages->template('monitor_show', '@NowoUptimeMonitorBundle/monitor/show.html.twig'), $this->pages->context([
@@ -246,9 +247,11 @@ final class MonitorController extends AbstractUptimeController
             'monitor_header_meta' => $headerMeta,
             // Since 1.47: null unless web_ui.monitor_show.header.status_since and a change is stored for the shown status.
             'monitor_status_since' => $since,
-            'page_sections'        => ['before' => $event->getSections('before'), 'after' => $event->getSections('after')],
-            'log_events'           => array_slice($log, ($pager->page - 1) * $perPage, $perPage),
-            'log_pagination'       => $pager,
+            // Since 1.47: null unless web_ui.monitor_show.header.status_since (then also without a stored change).
+            'monitor_status_since_live' => $zone instanceof DateTimeZone ? MonitorHeaderMeta::liveSince($now, $zone, $this->translator) : null,
+            'page_sections'             => ['before' => $event->getSections('before'), 'after' => $event->getSections('after')],
+            'log_events'                => array_slice($log, ($pager->page - 1) * $perPage, $perPage),
+            'log_pagination'            => $pager,
             // Since 1.30: the sortable log headers (null unless web_ui.monitor_show.log.sortable).
             'log_sort' => $sort?->view($this->logSortLinks($request, $showRoute ?? 'nowo_uptime_monitor_show', $tenantSlug, $id, $sort)),
             // Since 1.30: the root attributes listeners of MonitorShowLiveUpdatesEvent added (validated names).

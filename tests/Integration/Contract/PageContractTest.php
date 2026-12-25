@@ -351,6 +351,7 @@ final class PageContractTest extends PageContractTestCase
     public function testTheStatusSinceAndTheHeaderMeta(): void
     {
         $since   = ['at' => new DateTimeImmutable('2026-10-26 10:42:00+00:00'), 'today' => true, 'text' => 'since 10:42', 'template' => 'since %time%'];
+        $live    = ['template' => 'since %time%', 'date_template' => 'since %date%', 'today' => '2026-10-26', 'zone' => 'Europe/Madrid'];
         $context = PageFixtures::monitorShow();
         $page    = $context['page'];
         self::assertInstanceOf(ShowPage::class, $page);
@@ -362,28 +363,40 @@ final class PageContractTest extends PageContractTestCase
         );
 
         $header = $this->renderPage(new PageFixture(self::VIEWS . 'monitor/show.html.twig', [
-            'monitor_layout'       => MonitorShowLayout::resolve(['header' => ['status' => true, 'meta' => true, 'status_since' => true]]),
-            'monitor_status_since' => $since,
+            'monitor_layout'            => MonitorShowLayout::resolve(['header' => ['status' => true, 'meta' => true, 'status_since' => true]]),
+            'monitor_status_since'      => $since,
+            'monitor_status_since_live' => $live,
         ] + $context))->html;
         self::assertMatchesRegularExpression('#data-detail-status[^>]*>\s*Down since 10:42\s*<#', $header);
         self::assertStringContainsString('data-status-since="2026-10-26T10:42:00+00:00"', $header);
         self::assertStringContainsString('data-status-since-text="since 10:42"', $header);
         self::assertStringContainsString('data-status-since-template="since %time%"', $header);
-        self::assertStringContainsString('title="2026-10-26 10:42:00', $header);
+        self::assertStringContainsString('data-status-since-date-template="since %date%"', $header);
+        self::assertStringContainsString('data-status-since-today="2026-10-26"', $header);
+        self::assertStringContainsString('data-status-since-zone="Europe/Madrid"', $header);
+        self::assertMatchesRegularExpression('#title="2026-10-26 \d\d:42:00"#', $header);
         self::assertStringNotContainsString('<health>', $header, 'the meta intro is never printed raw');
         self::assertStringNotContainsString('uptime-details-status', $header, 'the badge moved into the header');
 
         $card = $this->renderPage(new PageFixture(self::VIEWS . 'monitor/show.html.twig', [
-            'monitor_layout'       => MonitorShowLayout::resolve(['header' => ['status_since' => true]]),
-            'monitor_status_since' => $since,
+            'monitor_layout'            => MonitorShowLayout::resolve(['header' => ['status_since' => true]]),
+            'monitor_status_since'      => $since,
+            'monitor_status_since_live' => $live,
         ] + PageFixtures::monitorShow()))->html;
-        self::assertMatchesRegularExpression('#<span class="uptime-status-badge uptime-status-badge--down[^"]*" data-detail-status[^>]*data-status-since="2026-10-26T10:42:00\+00:00"[^>]*title="2026-10-26 10:42:00[^"]*">Down since 10:42</span>#', $card);
+        self::assertMatchesRegularExpression('#<span class="uptime-status-badge uptime-status-badge--down[^"]*" data-detail-status[^>]*data-status-since-template="since %time%" data-status-since-date-template="since %date%" data-status-since-today="2026-10-26" data-status-since-zone="Europe/Madrid" data-status-since="2026-10-26T10:42:00\+00:00"[^>]*title="2026-10-26 \d\d:42:00">Down since 10:42</span>#', $card);
 
-        $none = $this->renderPage(new PageFixture(self::VIEWS . 'monitor/show.html.twig', [
-            'monitor_layout'       => MonitorShowLayout::resolve(['header' => ['status' => true, 'status_since' => true]]),
-            'monitor_status_since' => null,
-        ] + PageFixtures::monitorShow()))->html;
-        self::assertStringNotContainsString('data-status-since', $none, 'no stored change: the plain badge');
+        foreach ([['status' => true, 'status_since' => true], ['status_since' => true]] as $header) {
+            $none = $this->renderPage(new PageFixture(self::VIEWS . 'monitor/show.html.twig', [
+                'monitor_layout'            => MonitorShowLayout::resolve(['header' => $header]),
+                'monitor_status_since'      => null,
+                'monitor_status_since_live' => $live,
+            ] + PageFixtures::monitorShow()))->html;
+            self::assertStringContainsString('data-status-since-template="since %time%"', $none, 'no stored change: the templates for a live change');
+            self::assertStringContainsString('data-status-since-zone="Europe/Madrid"', $none);
+            self::assertStringNotContainsString('data-status-since=', $none, 'no stored change: no since');
+            self::assertStringNotContainsString('data-status-since-text', $none);
+            self::assertMatchesRegularExpression('#data-detail-status[^>]*>\s*Down\s*<#', $none);
+        }
     }
 
     /**
@@ -424,7 +437,7 @@ final class PageContractTest extends PageContractTestCase
         $layout = MonitorShowLayout::resolve($defaults);
         $old    = ['monitor_layout' => ['charts' => $layout['charts'], 'slots' => $layout['slots']]] + $context;
         // 1.47: the header meta and status since variables exist and are null by default.
-        $new = ['monitor_layout' => $layout, 'monitor_root_attributes' => [], 'log_sort' => null, 'monitor_header_meta' => null, 'monitor_status_since' => null] + $context;
+        $new = ['monitor_layout' => $layout, 'monitor_root_attributes' => [], 'log_sort' => null, 'monitor_header_meta' => null, 'monitor_status_since' => null, 'monitor_status_since_live' => null] + $context;
 
         self::assertSame(
             $this->renderWithTheme($theme, new PageFixture('bc/monitor_show_v1.29.0.html.twig', $old)),

@@ -230,16 +230,25 @@ deploying the code. Nothing changes on screen by default.
   [CONFIGURATION](CONFIGURATION.md#monitor-page-header-meta-and-status-since-147) and the template variables
   `monitor_header_meta` / `monitor_status_since` in [TEMPLATES](TEMPLATES.md).
 - **Time zone caveat:** the "since" is judged ("today" or not) and printed in the Twig date time zone (`twig.date.timezone`,
-  else PHP's default), like every other time on the page. After a status change seen live, the page script prints the
-  wall-clock `H:i` of the history API's ATOM time, which is in PHP's default zone. When `twig.date.timezone` differs from
-  PHP's default zone, that live text can differ from the server text until the page is reloaded (the same caveat as the
-  live "last check" time). The tenant setting `display_timezone` is not applied (see [SETTINGS](SETTINGS.md)).
-- **History API:** `GET /api/uptime/{tenant}/monitors/{id}/history` gains `status_since` (ATOM or null). This is an additive field.
-- **Status writers:** `nowo:uptime:clear-data` resets the time with the status, and the demo seed sets it.
-  `Monitor::getStatusChangedAt()` / `setStatusChangedAt()` are new; nothing else in the entity API changes.
+  else PHP's default), like every other time on the page. After a status change seen live, the page script writes it
+  in the same zone (the badge carries the zone name and the page's render date) with the default `H:i` / `Y-m-d H:i`
+  shapes: a custom `since_time_format` / `since_date_format` applies to the server text only. A browser that does not
+  know the zone name (an offset zone in an old browser) prints the wall clock of the API's ATOM time (PHP's default
+  zone) instead. The badge title is `Y-m-d H:i:s` in that zone on both sides, without a zone suffix. The tenant setting
+  `display_timezone` is not applied (see [SETTINGS](SETTINGS.md)).
+- **History API:** `GET /api/uptime/{tenant}/monitors/{id}/history` gains `status_since`. It is always present, whatever
+  the `status_since` option: an ATOM time, or `null` when no change is stored for the latest status (a 1.46 monitor
+  before the backfill, a cleared time, or a latest result whose status is not the known one). An additive field.
+- **Status writers:** `nowo:uptime:clear-data` resets the time with the status. The demo seed stores the seeded time
+  when it creates a server or changes its status, and keeps the stored time otherwise. A check that started before the
+  stored change but commits after it and still changes the status clears the time: no "since" is shown until the next
+  change, rather than a wrong one ([CONCURRENCY](CONCURRENCY.md)). `Monitor::getStatusChangedAt()` /
+  `setStatusChangedAt()` are new; nothing else in the entity API changes.
 - **Host templates:** an override of the details card or of `nowo_ui_page_header` keeps working and shows no "since"
   unless it prints `monitor_status_since.text`. The live script keeps the plain label when the badge carries no
-  `data-status-since-template`.
+  `data-status-since-template`. With the option on, the badge carries the live attributes (`monitor_status_since_live`)
+  also without a stored change, so a change seen live shows a "since".
+- **Backfill:** an unknown `--tenant` slug exits with `Tenant "<slug>" not found.` (exit code 1).
 
 ## To 1.46.1
 

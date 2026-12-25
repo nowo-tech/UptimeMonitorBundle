@@ -108,6 +108,13 @@ final class MonitorHeaderMetaTest extends TestCase
         self::assertNull(MonitorHeaderMeta::statusSince($monitor, new CheckResult($monitor, CheckStatus::Up, 10), new DateTimeImmutable(self::UTC_NOW), new DateTimeZone('UTC'), 'H:i', 'Y-m-d H:i', $this->translator('en')));
     }
 
+    public function testTheLiveDataUseTheRenderDateAndTheZone(): void
+    {
+        $live = MonitorHeaderMeta::liveSince(new DateTimeImmutable('2026-12-24 23:30:00 UTC'), new DateTimeZone('Europe/Madrid'), $this->translator('es'));
+
+        self::assertSame(['template' => 'desde %time%', 'date_template' => 'desde el %date%', 'today' => '2026-12-25', 'zone' => 'Europe/Madrid'], $live);
+    }
+
     private function monitor(MonitorType $type, string $target): Monitor
     {
         return new Monitor(new Tenant('main', 'Main'), 'Site', $type, $target);

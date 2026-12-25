@@ -124,6 +124,30 @@ final class DemoSeedServiceTest extends TestCase
         self::assertSame(CheckStatus::Up, $monitors[0]->getLastKnownStatus());
         self::assertSame(CheckStatus::Degraded, $monitors[1]->getLastKnownStatus());
         self::assertSame(92.0, $monitors[1]->getPushSample()['mem_pct'] ?? null);
+        self::assertEquals(new DateTimeImmutable('2026-12-01 11:00:00'), $monitors[0]->getStatusChangedAt(), 'since the oldest sample');
+    }
+
+    public function testAReSeedStoresTheSeededTimeOnlyWhenItChangesTheStatus(): void
+    {
+        $tenant           = new Tenant('main', 'Main');
+        $web              = (new Monitor($tenant, 'demo_server_web', MonitorType::Push, ''))->setLastKnownStatus(CheckStatus::Up)->setStatusChangedAt(new DateTimeImmutable('2026-11-30 08:00:00'));
+        $db               = (new Monitor($tenant, 'demo_server_db', MonitorType::Push, ''))->setLastKnownStatus(CheckStatus::Down)->setStatusChangedAt(new DateTimeImmutable('2026-11-30 08:00:00'));
+        $servers          = ['demo_server_web' => $web, 'demo_server_db' => $db];
+        $tenantRepository = $this->createStub(TenantRepository::class);
+        $tenantRepository->method('findOneBySlug')->willReturn($tenant);
+        $monitorRepository = $this->createStub(MonitorRepository::class);
+        $monitorRepository->method('findOneBy')->willReturnCallback(static fn (array $criteria): Monitor => $servers[(string) $criteria['name']]);
+        $service = new DemoSeedService($this->createStub(EntityManagerInterface::class), $tenantRepository, $monitorRepository, new MockClock(new DateTimeImmutable('2026-12-01 12:00:00')));
+
+        $service->seedServers();
+
+        self::assertEquals(new DateTimeImmutable('2026-11-30 08:00:00'), $web->getStatusChangedAt(), 'still up: the stored time is kept');
+        self::assertSame(CheckStatus::Degraded, $db->getLastKnownStatus());
+        self::assertEquals(new DateTimeImmutable('2026-12-01 12:00:00'), $db->getStatusChangedAt(), 'down to degraded: the seeded time');
+
+        $web->setStatusChangedAt(null);
+        $service->seedServers();
+        self::assertEquals(new DateTimeImmutable('2026-12-01 12:00:00'), $web->getStatusChangedAt(), 'no stored time: the seeded time');
     }
 
     public function testSeedServersIsIdempotent(): void

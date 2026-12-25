@@ -129,6 +129,9 @@ describe('monitor detail', () => {
 
     applyHistoryPayload(root, { ...PAYLOAD, last_status: null, status_since: null });
     expect(badge.textContent).toBe('?');
+    expect(badge.hasAttribute('title'), 'a null since clears the title').toBe(false);
+    expect(badge.dataset.statusSince).toBeUndefined();
+    expect(badge.dataset.statusSinceText).toBeUndefined();
     applyHistoryPayload(root, { ...PAYLOAD, last_status: 'up' });
     expect(badge.textContent, 'a server of 1.46 sends no status_since').toBe('Activo');
   });
@@ -141,6 +144,27 @@ describe('monitor detail', () => {
     expect(statusSinceText(badge, '2026-12-25T08:05:09+00:00')).toBe('since 08:05');
     delete badge.dataset.statusSinceText;
     expect(statusSinceText(badge, '2026-12-25T08:05:09+00:00')).toBe('since 08:05');
+  });
+
+  it('writes a live since in the page zone, the date template on another day (1.47)', () => {
+    // The option is on but the page had no stored change: only the templates, the render date and the zone.
+    const badge = document.createElement('span');
+    badge.dataset.statusSinceTemplate = 'desde %time%';
+    badge.dataset.statusSinceDateTemplate = 'desde el %date%';
+    badge.dataset.statusSinceToday = '2026-12-25';
+    badge.dataset.statusSinceZone = 'Europe/Madrid';
+
+    expect(statusSinceText(badge, '2026-12-24T22:50:00+00:00'), '23:50 on the 24th in Madrid').toBe('desde el 2026-12-24 23:50');
+    expect(badge.title).toBe('2026-12-24 23:50:00');
+    expect(statusSinceText(badge, '2026-12-24T23:20:00+00:00'), '00:20 on the 25th in Madrid').toBe('desde 00:20');
+    expect(badge.title).toBe('2026-12-25 00:20:00');
+
+    // The same instant in another zone keeps the text; an unknown zone falls back to the value's own fields.
+    badge.dataset.statusSinceText = 'kept';
+    expect(statusSinceText(badge, '2026-12-25T00:20:00+01:00')).toBe('kept');
+    badge.dataset.statusSinceZone = 'Nowhere/Unknown';
+    expect(statusSinceText(badge, '2026-12-25T08:05:09+00:00')).toBe('desde 08:05');
+    expect(statusSinceText(badge, '2026-12-24T08:05:09+00:00')).toBe('desde el 2026-12-24 08:05');
   });
 
   it('reveals every pending region once the first check arrives (1.30 region order)', () => {

@@ -59,13 +59,28 @@ final class StatusChangedAtTest extends TestCase
         self::assertEquals(new DateTimeImmutable('2026-12-24 11:00:00'), $this->monitor->getStatusChangedAt(), 'recovery');
     }
 
-    public function testAnOlderCheckCommittedLaterNeverMovesTheTimeBack(): void
+    public function testAnOlderCheckCommittedLaterClearsTheTime(): void
     {
         $this->check(CheckStatus::Down, '2026-12-24 10:42:00');
-        // A check whose network step started before the stored change, committed after it.
+        // A check whose network step started before the stored change, committed after it: the status still flips
+        // (1.46 semantics), the stored time belongs to the other status, so it is cleared, never kept wrong.
         $this->check(CheckStatus::Up, '2026-12-24 10:41:00');
 
         self::assertSame(CheckStatus::Up, $this->monitor->getLastKnownStatus());
+        self::assertNull($this->monitor->getStatusChangedAt());
+
+        $this->check(CheckStatus::Up, '2026-12-24 10:43:00');
+        self::assertNull($this->monitor->getStatusChangedAt(), 'same status: still no since');
+
+        $this->check(CheckStatus::Down, '2026-12-24 10:44:00');
+        self::assertEquals(new DateTimeImmutable('2026-12-24 10:44:00'), $this->monitor->getStatusChangedAt(), 'the next change stores it again');
+    }
+
+    public function testAChangeAtTheSameSecondKeepsTheTime(): void
+    {
+        $this->check(CheckStatus::Down, '2026-12-24 10:42:00');
+        $this->check(CheckStatus::Up, '2026-12-24 10:42:00');
+
         self::assertEquals(new DateTimeImmutable('2026-12-24 10:42:00'), $this->monitor->getStatusChangedAt());
     }
 

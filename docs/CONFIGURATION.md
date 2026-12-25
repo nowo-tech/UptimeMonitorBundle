@@ -413,8 +413,10 @@ nowo_uptime_monitor:
   the badge `title`. The time is `uptime_monitor.status_changed_at`, stored by the check that changed the status
   (no event scan per page). It is shown only while the stored status is the status of the latest check, so monitors
   without a stored change (1.46 data before `nowo:uptime:backfill-status-since`, or cleared data) show the plain badge.
-- The live script keeps the "since" while the change time stays the same, and after a change seen live it prints the
-  translated "since %time%" with the `H:i` of the history API's `status_since` (see the time zone caveat in
+- The live script keeps the "since" while the change time stays the same. After a change seen live it writes the
+  translated "since %time%" (`H:i`) or, on another day than the page's render date, "since %date%" (`Y-m-d H:i`), in
+  the page's zone, and a null `status_since` clears it. The badge carries the templates, the render date and the zone
+  whenever the option is on, also without a stored change (see the time zone caveat in
   [UPGRADING](UPGRADING.md#to-1470)).
 
 Concurrency: see [CONCURRENCY](CONCURRENCY.md#write-paths) (status transition and backfill rows).

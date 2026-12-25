@@ -151,24 +151,76 @@ function applyStatus(root: HTMLElement, status: string, since: string | null | u
 
 /**
  * Since 1.47 (`web_ui.monitor_show.header.status_since`): the "since" text of the badge. The server-rendered text is
- * kept while the change time is the rendered one; a new change time reads as the `data-status-since-template` with
- * the `H:i` wall-clock time of the ATOM value (the server's zone, like the last check time); none without a template
- * (the option off, a host template of 1.46) or without a change time. Exported for tests.
+ * kept while the change time is the rendered instant. A new change time is written in the page's zone
+ * (`data-status-since-zone`, the Twig date time zone; the stored zone of the ATOM value when the browser cannot use
+ * it): `data-status-since-template` with `HH:mm` on the page's render date (`data-status-since-today`),
+ * `data-status-since-date-template` with `YYYY-MM-DD HH:mm` on another day, and the title `YYYY-MM-DD HH:mm:ss` (as
+ * the server's). A null change time clears the text, the title and the kept values. None without a template (the
+ * option off, a host template of 1.46). Exported for tests.
  */
 export function statusSinceText(statusEl: HTMLElement, since: string | null | undefined): string | null {
-  const template = statusEl.dataset.statusSinceTemplate;
-  if (template === undefined || since === undefined || since === null || since.length < 16) {
+  const data = statusEl.dataset;
+  const template = data.statusSinceTemplate;
+  if (template === undefined) {
     return null;
   }
-  if (since === statusEl.dataset.statusSince && statusEl.dataset.statusSinceText !== undefined) {
-    return statusEl.dataset.statusSinceText;
+  const instant = since === undefined || since === null ? Number.NaN : Date.parse(since);
+  if (since === undefined || since === null || since.length < 19 || Number.isNaN(instant)) {
+    if (data.statusSince !== undefined || data.statusSinceText !== undefined) {
+      delete data.statusSince;
+      delete data.statusSinceText;
+      statusEl.removeAttribute('title');
+    }
+
+    return null;
   }
-  const text = template.replace('%time%', since.slice(11, 16));
-  statusEl.dataset.statusSince = since;
-  statusEl.dataset.statusSinceText = text;
-  statusEl.title = since.replace('T', ' ').slice(0, 19);
+  if (data.statusSinceText !== undefined && data.statusSince !== undefined && Date.parse(data.statusSince) === instant) {
+    return data.statusSinceText;
+  }
+  const clock = wallClock(since, data.statusSinceZone);
+  const dateTemplate = data.statusSinceDateTemplate;
+  const otherDay = data.statusSinceToday !== undefined && dateTemplate !== undefined && clock.date !== data.statusSinceToday;
+  const text = otherDay ? dateTemplate.replace('%date%', `${clock.date} ${clock.time}`) : template.replace('%time%', clock.time);
+  data.statusSince = since;
+  data.statusSinceText = text;
+  statusEl.title = `${clock.date} ${clock.seconds}`;
 
   return text;
+}
+
+/**
+ * The wall clock of an ATOM time in `zone` (an IANA name or an offset); the ATOM value's own fields when the zone is
+ * missing or unknown to the browser.
+ */
+function wallClock(since: string, zone: string | undefined): { date: string; time: string; seconds: string } {
+  if (zone !== undefined && zone !== '') {
+    try {
+      const parts: Record<string, string> = {};
+      const format = new Intl.DateTimeFormat('en-CA', {
+        timeZone: zone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      });
+      for (const part of format.formatToParts(new Date(since))) {
+        parts[part.type] = part.value;
+      }
+
+      return {
+        date: `${parts.year}-${parts.month}-${parts.day}`,
+        time: `${parts.hour}:${parts.minute}`,
+        seconds: `${parts.hour}:${parts.minute}:${parts.second}`,
+      };
+    } catch {
+      // An unknown zone: the stored zone of the value below.
+    }
+  }
+
+  return { date: since.slice(0, 10), time: since.slice(11, 16), seconds: since.slice(11, 19) };
 }
 
 /** Applies the history API payload to the detail page. Exported for tests. */

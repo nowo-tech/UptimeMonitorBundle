@@ -53,6 +53,7 @@ final class MonitorShowHeaderMetaTest extends TestCase
 
         self::assertNull($this->renderedContext['monitor_header_meta']);
         self::assertNull($this->renderedContext['monitor_status_since']);
+        self::assertNull($this->renderedContext['monitor_status_since_live']);
         $page = $this->renderedContext['page'];
         self::assertInstanceOf(ShowPage::class, $page);
         self::assertSame('https://x.test', $page->header->intro);
@@ -62,7 +63,7 @@ final class MonitorShowHeaderMetaTest extends TestCase
     {
         [$controller, $monitor] = $this->controller(['meta' => true, 'status_since' => true]);
         $twig                   = new Environment(new ArrayLoader([
-            '@NowoUptimeMonitorBundle/monitor/show.html.twig' => '{{ monitor_status_since.text }}|{{ monitor_status_since.today ? "today" : "before" }}',
+            '@NowoUptimeMonitorBundle/monitor/show.html.twig' => '{{ monitor_status_since.text }}|{{ monitor_status_since.today ? "today" : "before" }}|{{ monitor_status_since_live.today }}|{{ monitor_status_since_live.zone }}|{{ monitor_status_since_live.date_template }}',
         ]));
         $twig->getExtension(CoreExtension::class)->setTimezone('Europe/Madrid');
         $container = (fn (): ContainerInterface => $this->container)->call($controller);
@@ -70,10 +71,14 @@ final class MonitorShowHeaderMetaTest extends TestCase
         $container->set('twig', $twig);
 
         // 23:30 UTC is 00:30 the next day in Madrid: the change at 22:50 UTC (23:50 there) is "before today" there.
-        self::assertSame('monitor.show.status_since_date{%date%=2026-12-24 23:50}|before', $controller->show('main', 4)->getContent());
+        self::assertSame('monitor.show.status_since_date{%date%=2026-12-24 23:50}|before|2026-12-25|Europe/Madrid|monitor.show.status_since_date{%date%=%date%}', $controller->show('main', 4)->getContent());
 
         $monitor->setStatusChangedAt(new DateTimeImmutable('2026-12-24 23:20:00 UTC'));
-        self::assertSame('monitor.show.status_since_time{%time%=00:20}|today', $controller->show('main', 4)->getContent());
+        self::assertSame('monitor.show.status_since_time{%time%=00:20}|today|2026-12-25|Europe/Madrid|monitor.show.status_since_date{%date%=%date%}', $controller->show('main', 4)->getContent());
+
+        // A monitor without a stored change still gets the live data (a change seen live can show a since).
+        $monitor->setStatusChangedAt(null);
+        self::assertSame('|before|2026-12-25|Europe/Madrid|monitor.show.status_since_date{%date%=%date%}', $controller->show('main', 4)->getContent());
     }
 
     public function testMetaReplacesTheIntroWithAMockedTwig(): void

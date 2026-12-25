@@ -51,6 +51,11 @@ final class BackfillStatusSinceCommand extends Command
 
             return Command::INVALID;
         }
+        if (is_string($tenant) && !$this->backfill->tenantExists($tenant)) {
+            $io->error(sprintf('Tenant "%s" not found.', $tenant));
+
+            return Command::FAILURE;
+        }
 
         $result = $this->backfill->backfill($tenant);
         $io->success(sprintf('Filled the status change time of %d of %d monitor(s); the others show no "since" until their next status change.', $result['filled'], $result['scanned']));

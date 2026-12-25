@@ -167,9 +167,14 @@ final readonly class DemoSeedService
                 $this->entityManager->persist($monitor);
                 ++$created;
             }
-            $monitor->recordPush($now, $this->serverSample($cpu, $memory, $load, $disk, 0))->setLastKnownStatus($status)
-                // 1.47: the seeded status holds since the oldest sample (kept as it is on a later seed).
-                ->setStatusChangedAt($monitor->getStatusChangedAt() ?? $now->modify(sprintf('-%d minutes', self::SERVER_HISTORY_MINUTES)));
+            // 1.47: a new monitor's seeded status holds since its oldest sample; a re-seed that changes the status
+            // stores the seeded time (now); one that keeps it keeps the stored time.
+            $since = match (true) {
+                $isNew                                     => $now->modify(sprintf('-%d minutes', self::SERVER_HISTORY_MINUTES)),
+                $monitor->getLastKnownStatus() !== $status => $now,
+                default                                    => $monitor->getStatusChangedAt() ?? $now,
+            };
+            $monitor->recordPush($now, $this->serverSample($cpu, $memory, $load, $disk, 0))->setLastKnownStatus($status)->setStatusChangedAt($since);
             for ($minute = $isNew ? self::SERVER_HISTORY_MINUTES : 0; $minute > 0; --$minute) {
                 $this->entityManager->persist(new CheckResult($monitor, $status, 0, null, sprintf('Demo sample %d min ago', $minute), $this->serverSample($cpu, $memory, $load, $disk, $minute), $now->modify(sprintf('-%d minutes', $minute))));
             }

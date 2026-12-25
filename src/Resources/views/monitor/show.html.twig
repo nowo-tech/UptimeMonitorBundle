@@ -34,9 +34,11 @@
   variable monitor_header_meta: type, type_label, interval_seconds, last_checked_at, last_checked_ago_seconds, text);
   header.status_since appends monitor_status_since.text ("since 10:42" today, "since 2026-12-24 09:10" otherwise, in
   the Twig date time zone) to the status badge, in the header or in the details card, with the change time as its
-  title and the data-status-since, data-status-since-text and data-status-since-template attributes the live script
-  reads (data-status-since: the stored time in its own zone, the same string as the history API status_since;
-  variable monitor_status_since: at, today, text, template; null without a stored change).
+  title (Y-m-d H:i:s, Twig date time zone) and the data-status-since and data-status-since-text attributes (the stored
+  time in its own zone, the same string as the history API status_since; variable monitor_status_since: at, today,
+  text, template; null without a stored change). Whenever header.status_since is on, also without a change, the badge
+  carries data-status-since-template, -date-template, -today and -zone (variable monitor_status_since_live: template,
+  date_template, today, zone) so the live script can write a since of its own.
 #}
 {% extends '@NowoUiKit/page/show.html.twig' %}
 {% trans_default_domain 'NowoUptimeMonitorBundle' %}
@@ -74,12 +76,16 @@
         'data-testid': 'uptime-monitor-status',
         'data-status-badges': _badges|json_encode,
     } %}
+    {% set _live = monitor_status_since_live|default(null) %}
+    {% if _live %}
+        {% set _status_attrs = _status_attrs|merge({'data-status-since-template': _live.template, 'data-status-since-date-template': _live.date_template, 'data-status-since-today': _live.today, 'data-status-since-zone': _live.zone}) %}
+    {% endif %}
     {% if _since %}
-        {% set _status_attrs = _status_attrs|merge({'data-status-since': _since.at|date('c', false), 'data-status-since-text': _since.text, 'data-status-since-template': _since.template}) %}
+        {% set _status_attrs = _status_attrs|merge({'data-status-since': _since.at|date('c', false), 'data-status-since-text': _since.text}) %}
     {% endif %}
     {% set _status_option = {label: _since ? _badges[_status].label ~ ' ' ~ _since.text : _badges[_status].label, tone: _tones[_status], attributes: _status_attrs} %}
     {% if _since %}
-        {% set _status_option = _status_option|merge({title: _since.at|date('Y-m-d H:i:s T')}) %}
+        {% set _status_option = _status_option|merge({title: _since.at|date('Y-m-d H:i:s')}) %}
     {% endif %}
     {% set _header = page.header.withStatus(nowo_ui_dialog_status(_status_option)) %}
     {{ include('@NowoUiKitBundle/page/_page_header.html.twig', {header: _header, bundle: _b, nowo_ui_page_type: 'show', extra_actions: [], header_actions: true, presentation: null}, false) }}
@@ -105,8 +111,8 @@
                     {% if loop.first %}
 {% if not (_layout.header.status|default(false)) %}                        <p class="uptime-details-status">
                             <span class="visually-hidden">{{ 'dashboard.col.status'|trans }}:</span>
-{% set _since = monitor_status_since|default(null) %}                            <span class="{{ (_badges[_status] ?? _badges.unknown).class }}" data-detail-status data-testid="uptime-monitor-status"
-                                  data-status-badges="{{ _badges|json_encode|e('html_attr') }}"{% if _since %} data-status-since="{{ _since.at|date('c', false) }}" data-status-since-text="{{ _since.text }}" data-status-since-template="{{ _since.template }}" title="{{ _since.at|date('Y-m-d H:i:s T') }}"{% endif %}>{{ (_badges[_status] ?? _badges.unknown).label }}{% if _since %} {{ _since.text }}{% endif %}</span>
+{% set _since = monitor_status_since|default(null) %}{% set _live = monitor_status_since_live|default(null) %}                            <span class="{{ (_badges[_status] ?? _badges.unknown).class }}" data-detail-status data-testid="uptime-monitor-status"
+                                  data-status-badges="{{ _badges|json_encode|e('html_attr') }}"{% if _live %} data-status-since-template="{{ _live.template }}" data-status-since-date-template="{{ _live.date_template }}" data-status-since-today="{{ _live.today }}" data-status-since-zone="{{ _live.zone }}"{% endif %}{% if _since %} data-status-since="{{ _since.at|date('c', false) }}" data-status-since-text="{{ _since.text }}" title="{{ _since.at|date('Y-m-d H:i:s') }}"{% endif %}>{{ (_badges[_status] ?? _badges.unknown).label }}{% if _since %} {{ _since.text }}{% endif %}</span>
                         </p>
 {% endif %}                        {# 1.18: a monitor applied from a monitors file (nowo:uptime:apply-monitors) says so in the header.
                            Hosts that override this page reuse the block (view fields monitor.fileManaged, monitor.originKey). #}

@@ -102,16 +102,20 @@ final class StatusSinceConcurrencyDbTest extends TestCase
 
     public function testAnOlderCheckCommittedLaterNeverMovesTheTimeBack(): void
     {
-        $monitor         = $this->monitor(CheckStatus::Down, '2026-12-24 11:00:00');
-        $other           = new EntityManager($this->em->getConnection(), $this->em->getConfiguration());
-        $this->meanwhile = function () use ($other, $monitor): void {
-            $this->meanwhile = null;
-            $this->executor($other, CheckStatus::Up, '2026-12-24 12:00:30')->execute($other->find(Monitor::class, $monitor->getId()) ?? $monitor);
-        };
+        $monitor = $this->olderDownCommittedAfterANewerUp();
 
-        $this->executor($this->em, CheckStatus::Down, '2026-12-24 12:00:00')->execute($monitor);
+        // The 12:00:00 check flipped the status back to down (1.46 semantics); 12:00:30 is the time it went up.
+        self::assertSame(['down', null], $this->stored($monitor), 'no since rather than a wrong one');
+    }
 
-        self::assertSame(['down', '2026-12-24 12:00:30'], $this->stored($monitor));
+    public function testTheNextCheckOfTheSameStatusShowsNoWrongSince(): void
+    {
+        $monitor = $this->olderDownCommittedAfterANewerUp();
+        $this->em->clear();
+
+        $this->executor($this->em, CheckStatus::Down, '2026-12-24 12:01:00')->execute($this->em->find(Monitor::class, $monitor->getId()) ?? $monitor);
+
+        self::assertSame(['down', null], $this->stored($monitor), 'not "down since 12:00:30" (the time it went up)');
     }
 
     public function testACheckWaitingForAHeldRowIsReplayedOnTheCommittedChange(): void
@@ -150,6 +154,24 @@ final class StatusSinceConcurrencyDbTest extends TestCase
 
         self::assertSame(['scanned' => 1, 'filled' => 0], $result);
         self::assertSame(['down', '2026-12-24 12:00:30'], $this->stored($monitor), 'a time stored meanwhile wins');
+    }
+
+    /**
+     * Stored down since 11:00; a down check starts at 12:00:00, an up check (12:00:30) commits during its network
+     * step, then the 12:00:00 check commits.
+     */
+    private function olderDownCommittedAfterANewerUp(): Monitor
+    {
+        $monitor         = $this->monitor(CheckStatus::Down, '2026-12-24 11:00:00');
+        $other           = new EntityManager($this->em->getConnection(), $this->em->getConfiguration());
+        $this->meanwhile = function () use ($other, $monitor): void {
+            $this->meanwhile = null;
+            $this->executor($other, CheckStatus::Up, '2026-12-24 12:00:30')->execute($other->find(Monitor::class, $monitor->getId()) ?? $monitor);
+        };
+
+        $this->executor($this->em, CheckStatus::Down, '2026-12-24 12:00:00')->execute($monitor);
+
+        return $monitor;
     }
 
     private function requireServer(): void

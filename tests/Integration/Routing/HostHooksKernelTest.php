@@ -90,7 +90,8 @@ final class HostHooksKernelTest extends TestCase
 
         self::assertMatchesRegularExpression('#<p class="nowo-ui-page-header__intro[^"]*">[^<]*api\.test/ · HTTPS · every 60 s · not checked yet</p>#', $html, '1.47: the translated meta line is the intro');
         self::assertStringNotContainsString('placeholder', $html, 'the target stays masked');
-        self::assertStringNotContainsString('data-status-since', $html, 'never checked: no since');
+        self::assertStringNotContainsString('data-status-since=', $html, 'never checked: no since');
+        self::assertStringContainsString('data-status-since-template="since %time%"', $html, 'the live templates are there for a first change');
     }
 
     public function testWithoutConfigurationTheBundleRegionsRender(): void
