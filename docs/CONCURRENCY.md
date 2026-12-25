@@ -30,6 +30,8 @@ tenant row → monitor row → that monitor's results, aggregates and incidents.
 | Scheduler claim (`DueChecksRunner`, `nowo:uptime:run-due-checks`, `RunDueChecksMessage`) | One statement, outside any unit | Conditional `UPDATE` of `next_check_at` (only if still due and unchanged since the scan): each due monitor is checked by one consumer | None (a lost claim skips the monitor) |
 | Check result (`CheckExecutorService`) | One unit per check, replayed | Monitor row lock, monitor read again; aggregate bucket by unique key (`uniq_uptime_aggregate_bucket`) under that lock; network step before the unit | Background: logged, the next scan retries |
 | Status transition, incident, alert time (`StatusTransitionService`) | In the check's unit; the alert time in its own unit, replayed | Monitor row lock; alerts after the commit, never sent twice by a replay | Background |
+| Status change time (`StatusTransitionService`, 1.47: `uptime_monitor.status_changed_at`) | In the check's unit | Written on the monitor row the unit locked and read again, only on a change of the known status, never moved back: when a check that started earlier commits later and still changes the status, its time is older than the stored one, which belongs to the other status, so the time is cleared (no "since" until the next change) rather than kept wrong; a replay writes the same value (check time taken before the unit) | Background: replayed |
+| Status change backfill (`nowo:uptime:backfill-status-since`, `StatusSinceBackfillService`, 1.47) | One unit per monitor, replayed | Monitor row lock, row read again, only a still-null time filled from that monitor's results (written under the same lock by its checks; two `ORDER BY checked_at, id LIMIT 1` reads, the id breaking ties on one second, as results are inserted under that lock); the candidate list is a plain keyset read outside the units, the bundle's manager cleared after each page; no insert | CLI: a conflict after the last attempt exits with the exception |
 | Push ingest (`PushController`, `nowo_uptime_push`) | One unit, replayed | Monitor row lock; pause and push rate judged again on the locked row (429 for the second push) | 409 + `CONFLICT_001` JSON after the last attempt |
 | Monitor create / edit / pause / delete (`MonitorController`) | One unit, one attempt | Tenant row lock with the quota counted again inside (`TenantQuota::withTenantLock()`) for creates and host checks; monitor row lock for edits | 409 + `CONFLICT_001` page (or JSON in the modal) |
 | Push token issue / revoke (`MonitorController`) | One unit, one attempt | Random push key, unique (`uniq_uptime_monitor_push_key`); a collision is a real error | 409 + `CONFLICT_001` page |
@@ -47,6 +49,15 @@ tenant row → monitor row → that monitor's results, aggregates and incidents.
 | Bulk tenant switch (1.35, `TenantProvisioner::setEnabledMany()`) | One `UPDATE` statement in one unit; since 1.36 replayed outside a caller's transaction | Idempotent (sets a value, never toggles); the private manager's copies of those tenants take the new value as committed state (never detached; after a caller's rollback they keep it until the next worker boundary) | The caller's (a `TransientStorageFailure`, `CONFLICT_001`) |
 | Monitor share create (1.35, `MonitorShares::create()`) | One unit; replayed outside a caller's transaction | Read first, then the unique key `uniq_uptime_monitor_share_pair` + catch: the loser reads the winner's row (with a shared lock inside a caller's transaction, so REPEATABLE READ sees it); the winner deleted in between is a retry-safe `TransientStorageFailure` | Not a conflict for a double submit (both get the share); a lock conflict is the caller's 409 + `CONFLICT_001` / `CONFLICT_002` |
 | Monitor share delete / user erasure (1.35) | One `DELETE` by id in one unit, replayed outside a caller's transaction | Rows selected and re-checked exactly first; idempotent | The caller's |
+
+**Out-of-order checks (pre-existing, unchanged in 1.47).** Checks of one monitor queue on its row lock, but the
+network step runs before the unit, so a check that started earlier can commit after a newer one. The status
+transition judges the status read again under the lock, not the check times: such a check still sets
+`last_known_status` (and, as for `last_alert_at`, the incident and alert state follow the order of the commits, not of
+the check times). Since 1.47 `status_changed_at` is the one field that compares times: it is never moved back and,
+when that older check changes the status, it is cleared, so the page shows no "since" rather than a wrong one
+(`StatusSinceConcurrencyDbTest`: up at 12:00:30 commits first, down at 12:00:00 commits second, down at 12:01 shows no
+since).
 
 Read ports (`MonitorQueryInterface` 1.35, `CheckAggregateQueryInterface` and `IncidentQueryInterface` 1.36) write
 nothing and take no lock: they read the committed rows at the database's isolation level, so a report never waits for
@@ -131,6 +142,10 @@ With both options null (the default) and `NowoTransactionDoctrineBundle` registe
 - `tests/Integration/Query/ReportQueriesDbTest.php` (1.36; SQLite file, MySQL, MariaDB, PostgreSQL): another connection
   rolls up and resolves incidents in a transaction it keeps open; the report ports answer at once with the committed
   rows (no lock wait, no uncommitted bucket), and see the writer's commit on the next call.
+- `tests/Integration/Service/StatusSinceConcurrencyDbTest.php` (1.47; every database, the held locks on MySQL, MariaDB,
+  PostgreSQL): two checks of one monitor committing out of order (the change time is the check that made the change and
+  never moves back); a check and the backfill waiting for a monitor row held by another connection, replayed on the
+  committed state (the time a check stored meanwhile wins).
 - CI job `Load readiness` (required): MySQL 8.4, MariaDB 11.4 and PostgreSQL 16, DBAL 4 and DBAL 3.
 
 ## Residual risks

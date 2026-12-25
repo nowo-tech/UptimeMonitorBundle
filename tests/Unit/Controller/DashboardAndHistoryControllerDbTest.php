@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Nowo\UptimeMonitorBundle\Tests\Unit\Controller;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use Doctrine\ORM\EntityManagerInterface;
 use Doctrine\Persistence\ManagerRegistry;
 use Nowo\UptimeMonitorBundle\Controller\Api\HistoryApiController;
@@ -36,6 +38,8 @@ use Symfony\Component\Mercure\Jwt\TokenFactoryInterface;
 
 use function json_decode;
 use function method_exists;
+
+use const DATE_ATOM;
 
 /**
  * Dashboard page / layout fragment (events filter, Mercure) and the per-monitor history API on a real SQLite schema.
@@ -156,6 +160,14 @@ final class DashboardAndHistoryControllerDbTest extends TestCase
         self::assertSame('up', $payload['last_status'] ?? null);
         self::assertSame((int) $this->api->getId(), $payload['monitor_id'] ?? null);
         self::assertEquals(100, $payload['uptime_24h'] ?? null);
+        // 1.47: no stored change for the shown status yet, then its time once stored.
+        self::assertArrayHasKey('status_since', $payload);
+        self::assertNull($payload['status_since']);
+        $this->api->setLastKnownStatus(CheckStatus::Up)->setStatusChangedAt(new DateTimeImmutable('2026-12-24 10:42:00+00:00'));
+        $this->em->flush();
+        $since = json_decode((string) $controller->monitorHistory('main', (int) $this->api->getId())->getContent(), true);
+        self::assertIsArray($since);
+        self::assertSame('2026-12-24T10:42:00+00:00', (new DateTimeImmutable((string) $since['status_since']))->setTimezone(new DateTimeZone('UTC'))->format(DATE_ATOM));
 
         self::assertSame(404, $controller->monitorHistory('nope', 1)->getStatusCode());
         self::assertSame(404, $controller->monitorHistory('main', (int) $this->foreign->getId())->getStatusCode());

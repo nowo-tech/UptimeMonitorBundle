@@ -457,6 +457,17 @@ jobs:
           UPTIME_TEST_DATABASE_URL: ${{ matrix.url }}
         run: vendor/bin/phpunit --no-coverage tests/Integration/Service/LoadReadinessDbTest.php
 
+      # 1.47: the documented status_changed_at DDL is the schema diff (DBAL 4 and DBAL 3) and the change-time races.
+      - name: Status change time DDL and races
+        if: env.HEAVY == 'true'
+        timeout-minutes: 5
+        env:
+          UPTIME_TEST_DATABASE_URL: ${{ matrix.url }}
+        run: |
+          vendor/bin/phpunit --no-coverage tests/Integration/Service/StatusChangedAtDdlDbTest.php
+          vendor/bin/phpunit --no-coverage tests/Integration/Service/StatusSinceConcurrencyDbTest.php
+          vendor/bin/phpunit --no-coverage tests/Integration/Service/StatusSinceBackfillDbTest.php
+
       - name: Integration tests on the real server (DBAL 4)
         if: env.HEAVY == 'true' && matrix.dbal == ''
         timeout-minutes: 10

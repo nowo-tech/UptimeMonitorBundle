@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const chartMock = vi.hoisted(() => vi.fn());
 vi.mock('chart.js/auto', () => ({ Chart: chartMock }));
 
-import { applyHistoryPayload, bootstrap, parseJson, pollHistory, type HistoryPayload } from './uptime-monitor-detail';
+import { applyHistoryPayload, bootstrap, parseJson, pollHistory, statusSinceText, type HistoryPayload } from './uptime-monitor-detail';
 
 const PAYLOAD: HistoryPayload = {
   last_status: 'down',
@@ -109,6 +109,62 @@ describe('monitor detail', () => {
     applyHistoryPayload(root, { ...PAYLOAD, last_status: 'up' });
     expect(badge.dataset.nowoUiPageStatus).toBeUndefined();
     badge.remove();
+  });
+
+  it('keeps and rebuilds the status since of the badge (1.47 header.status_since)', () => {
+    const root = mount();
+    const badge = root.querySelector('[data-detail-status]') as HTMLElement;
+    badge.dataset.statusBadges = JSON.stringify({ down: { label: 'Caído', class: 'b-down' }, up: { label: 'Activo', class: 'b-up' }, unknown: { label: '?', class: 'b-unknown' } });
+    badge.dataset.statusSince = '2026-12-24T10:42:00+00:00';
+    badge.dataset.statusSinceText = 'desde el 2026-12-24 10:42';
+    badge.dataset.statusSinceTemplate = 'desde %time%';
+
+    applyHistoryPayload(root, { ...PAYLOAD, status_since: '2026-12-24T10:42:00+00:00' });
+    expect(badge.textContent).toBe('Caído desde el 2026-12-24 10:42');
+
+    applyHistoryPayload(root, { ...PAYLOAD, last_status: 'up', status_since: '2026-12-25T08:05:09+00:00' });
+    expect(badge.textContent).toBe('Activo desde 08:05');
+    expect(badge.title).toBe('2026-12-25 08:05:09');
+    expect(badge.dataset.statusSince).toBe('2026-12-25T08:05:09+00:00');
+
+    applyHistoryPayload(root, { ...PAYLOAD, last_status: null, status_since: null });
+    expect(badge.textContent).toBe('?');
+    expect(badge.hasAttribute('title'), 'a null since clears the title').toBe(false);
+    expect(badge.dataset.statusSince).toBeUndefined();
+    expect(badge.dataset.statusSinceText).toBeUndefined();
+    applyHistoryPayload(root, { ...PAYLOAD, last_status: 'up' });
+    expect(badge.textContent, 'a server of 1.46 sends no status_since').toBe('Activo');
+  });
+
+  it('has no since text without a template or a valid time', () => {
+    const badge = document.createElement('span');
+    expect(statusSinceText(badge, '2026-12-25T08:05:09+00:00')).toBeNull();
+    badge.dataset.statusSinceTemplate = 'since %time%';
+    expect(statusSinceText(badge, 'bad')).toBeNull();
+    expect(statusSinceText(badge, '2026-12-25T08:05:09+00:00')).toBe('since 08:05');
+    delete badge.dataset.statusSinceText;
+    expect(statusSinceText(badge, '2026-12-25T08:05:09+00:00')).toBe('since 08:05');
+  });
+
+  it('writes a live since in the page zone, the date template on another day (1.47)', () => {
+    // The option is on but the page had no stored change: only the templates, the render date and the zone.
+    const badge = document.createElement('span');
+    badge.dataset.statusSinceTemplate = 'desde %time%';
+    badge.dataset.statusSinceDateTemplate = 'desde el %date%';
+    badge.dataset.statusSinceToday = '2026-12-25';
+    badge.dataset.statusSinceZone = 'Europe/Madrid';
+
+    expect(statusSinceText(badge, '2026-12-24T22:50:00+00:00'), '23:50 on the 24th in Madrid').toBe('desde el 2026-12-24 23:50');
+    expect(badge.title).toBe('2026-12-24 23:50:00');
+    expect(statusSinceText(badge, '2026-12-24T23:20:00+00:00'), '00:20 on the 25th in Madrid').toBe('desde 00:20');
+    expect(badge.title).toBe('2026-12-25 00:20:00');
+
+    // The same instant in another zone keeps the text; an unknown zone falls back to the value's own fields.
+    badge.dataset.statusSinceText = 'kept';
+    expect(statusSinceText(badge, '2026-12-25T00:20:00+01:00')).toBe('kept');
+    badge.dataset.statusSinceZone = 'Nowhere/Unknown';
+    expect(statusSinceText(badge, '2026-12-25T08:05:09+00:00')).toBe('desde 08:05');
+    expect(statusSinceText(badge, '2026-12-24T08:05:09+00:00')).toBe('desde el 2026-12-24 08:05');
   });
 
   it('reveals every pending region once the first check arrives (1.30 region order)', () => {

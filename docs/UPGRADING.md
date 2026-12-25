@@ -8,6 +8,7 @@ This guide helps you upgrade between versions of the Uptime Monitor Bundle.
 - [From 1.3.7 to 1.3.8](#from-137-to-138)
 - [From 1.3.6 to 1.3.7](#from-136-to-137)
 - [Unreleased](#unreleased)
+- [To 1.47.0](#to-1470)
 - [To 1.46.1](#to-1461)
 - [To 1.46.0](#to-1460)
 - [To 1.45.0](#to-1450)
@@ -159,6 +160,95 @@ composer update nowo-tech/uptime-monitor-bundle
 ```
 
 ## Unreleased
+
+## To 1.47.0
+
+From **1.46.1**: `composer update nowo-tech/uptime-monitor-bundle`. **One schema change for every host** (below), even
+if you never turn the new options on: Doctrine reads the new column on every monitor query, so apply the DDL **before**
+deploying the code. Nothing changes on screen by default.
+
+- **Schema (every host):** `uptime_monitor` gains `status_changed_at` (`DATETIME_IMMUTABLE`, nullable, no index, no
+  default): the time of the check that set the current status. Hosts on Doctrine migrations can run
+  `doctrine:migrations:diff` (it produces only this column); others run `nowo:uptime:sync-schema`. Hosts that write
+  their migrations by hand use exactly the statements below; the test
+  `tests/Integration/Service/StatusChangedAtDdlDbTest.php` checks on MySQL 8, MariaDB 11.4, PostgreSQL 15 and SQLite,
+  with DBAL 4 and DBAL 3, that they are the bundle's schema diff and leave no diff behind. The table name takes your
+  `doctrine.table_prefix` (e.g. `app_uptime_monitor`).
+
+  DBAL 4 (the version this release is locked and tested with):
+
+  ```sql
+  -- MySQL 8 / MariaDB
+  ALTER TABLE uptime_monitor ADD status_changed_at DATETIME DEFAULT NULL;
+
+  -- PostgreSQL
+  ALTER TABLE uptime_monitor ADD status_changed_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL;
+
+  -- SQLite
+  ALTER TABLE uptime_monitor ADD COLUMN status_changed_at DATETIME DEFAULT NULL;
+  ```
+
+  DBAL 3 (`doctrine/dbal ^3.8.2`, still supported): the same column with the `DC2Type` comment DBAL 3 compares.
+  Without it, DBAL 3's diff keeps asking for the column again.
+
+  ```sql
+  -- MySQL 8 / MariaDB
+  ALTER TABLE uptime_monitor ADD status_changed_at DATETIME DEFAULT NULL COMMENT '(DC2Type:datetime_immutable)';
+
+  -- PostgreSQL (two statements)
+  ALTER TABLE uptime_monitor ADD status_changed_at TIMESTAMP(0) WITHOUT TIME ZONE DEFAULT NULL;
+  COMMENT ON COLUMN uptime_monitor.status_changed_at IS '(DC2Type:datetime_immutable)';
+
+  -- SQLite
+  ALTER TABLE uptime_monitor ADD COLUMN status_changed_at DATETIME DEFAULT NULL;
+  ```
+
+  SQLite with DBAL 3 keeps column comments inside `CREATE TABLE`. So after this `ADD COLUMN`, DBAL 3's comparator asks
+  once for a rebuild of `uptime_monitor` (temporary copy, `CREATE TABLE` with `--(DC2Type:datetime_immutable)`, copy
+  back) and then nothing more. Let `nowo:uptime:sync-schema` (or `doctrine:schema:update`) run that rebuild rather than
+  hand-writing it. DBAL 4 has no column comments, so there is no rebuild.
+
+  Rollback (any DBAL; deploy 1.46 code first):
+
+  ```sql
+  -- MySQL 8 / MariaDB / PostgreSQL
+  ALTER TABLE uptime_monitor DROP status_changed_at;
+
+  -- SQLite (3.35 or later)
+  ALTER TABLE uptime_monitor DROP COLUMN status_changed_at;
+  ```
+
+- **Backfill (optional, once):** existing monitors have no change time, so they show no "since" until their next status
+  change. `php bin/console nowo:uptime:backfill-status-since [--tenant=<slug>]` fills it from the kept check results:
+  the first check after the latest one with another status. A monitor whose kept results all share its status (the
+  change is older than `retention.detail_days`, or it never changed) stays null; "at least since the oldest kept check"
+  would not be a change time. Each monitor is one unit of work that locks the monitor row, reads it again and fills only a
+  still-null time, so it is safe while checks run. It is idempotent, so running it again writes nothing new.
+- **New options** (`web_ui.monitor_show.header`, all off by default, so the 1.46 page is unchanged): `meta` (the header intro
+  reads "<target> · <type> · every N s · last check X ago"), `status_since` (the status badge reads "<status> since
+  10:42"), `since_time_format` (`H:i`) and `since_date_format` (`Y-m-d H:i`). See
+  [CONFIGURATION](CONFIGURATION.md#monitor-page-header-meta-and-status-since-147) and the template variables
+  `monitor_header_meta` / `monitor_status_since` in [TEMPLATES](TEMPLATES.md).
+- **Time zone caveat:** the "since" is judged ("today" or not) and printed in the Twig date time zone (`twig.date.timezone`,
+  else PHP's default), like every other time on the page. After a status change seen live, the page script writes it
+  in the same zone (the badge carries the zone name and the page's render date) with the default `H:i` / `Y-m-d H:i`
+  shapes: a custom `since_time_format` / `since_date_format` applies to the server text only. A browser that does not
+  know the zone name (an offset zone in an old browser) prints the wall clock of the API's ATOM time (PHP's default
+  zone) instead. The badge title is `Y-m-d H:i:s` in that zone on both sides, without a zone suffix. The tenant setting
+  `display_timezone` is not applied (see [SETTINGS](SETTINGS.md)).
+- **History API:** `GET /api/uptime/{tenant}/monitors/{id}/history` gains `status_since`. It is always present, whatever
+  the `status_since` option: an ATOM time, or `null` when no change is stored for the latest status (a 1.46 monitor
+  before the backfill, a cleared time, or a latest result whose status is not the known one). An additive field.
+- **Status writers:** `nowo:uptime:clear-data` resets the time with the status. The demo seed stores the seeded time
+  when it creates a server or changes its status, and keeps the stored time otherwise. A check that started before the
+  stored change but commits after it and still changes the status clears the time: no "since" is shown until the next
+  change, rather than a wrong one ([CONCURRENCY](CONCURRENCY.md)). `Monitor::getStatusChangedAt()` /
+  `setStatusChangedAt()` are new; nothing else in the entity API changes.
+- **Host templates:** an override of the details card or of `nowo_ui_page_header` keeps working and shows no "since"
+  unless it prints `monitor_status_since.text`. The live script keeps the plain label when the badge carries no
+  `data-status-since-template`. With the option on, the badge carries the live attributes (`monitor_status_since_live`)
+  also without a stored change, so a change seen live shows a "since".
+- **Backfill:** an unknown `--tenant` slug exits with `Tenant "<slug>" not found.` (exit code 1).
 
 ## To 1.46.1
 

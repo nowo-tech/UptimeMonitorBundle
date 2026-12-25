@@ -111,6 +111,44 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Added
+
+- **Monitor page header meta** (Symfony Beacon request; `web_ui.monitor_show.header.meta`, default `false`): the header
+  intro reads "<target> · <type> · every N s · last check X ago" (target masked, "not checked yet" before the first
+  check). New template variable `monitor_header_meta` (type, type label, interval, last check time and age, text).
+- **Status "since"** (`web_ui.monitor_show.header.status_since`, default `false`; `since_time_format` `H:i`,
+  `since_date_format` `Y-m-d H:i`): the status badge, in the header or in the details card, reads "<status> since
+  10:42", or the date when the change was before today, judged in the Twig date time zone. The change time is in the
+  badge title. New template variables `monitor_status_since` (at, today, text, template) and
+  `monitor_status_since_live` (templates, render date, zone; set whenever the option is on). The live script keeps the
+  "since", rebuilds it after a change seen live in the page's zone (the date form on another day) and clears it on a
+  null `status_since`.
+- **`uptime_monitor.status_changed_at`** (new nullable column): the time of the check that set the current status. It is written in
+  the check's unit of work on the monitor row it locks and reads again, and never moves back: a check that started
+  earlier, commits later and still changes the status clears it (no "since" rather than a wrong one). It is not touched
+  while the status stays the same. No event scan per page.
+- **`nowo:uptime:backfill-status-since [--tenant=]`**: fills the change time of existing monitors once from their kept
+  check results (one locked unit per monitor, only null times; null when no other status is kept). Each read is an
+  `ORDER BY checked_at, id LIMIT 1` on the monitor's index, ties on one second broken by id; the manager is cleared
+  after each page; an unknown `--tenant` fails with "Tenant not found".
+- **History API:** `status_since` (ATOM or null), always present.
+- Translations of the new texts in the 7 locales.
+
+### Changed
+
+- `nowo:uptime:clear-data` resets the change time with the status; the demo seed stores the seeded time when it creates
+  a server or changes its status.
+- **Docs:** SETTINGS now says that `display_timezone` is stored but not applied yet (it said the UI used it).
+
+### Tests
+
+- The documented DDL of the new column is the schema diff on MySQL, MariaDB, PostgreSQL and SQLite, with DBAL 4 and
+  DBAL 3, and leaves no diff after it (`StatusChangedAtDdlDbTest`, which also checks that UPGRADING prints it; CI
+  runs it in the load-readiness matrix, DBAL 3 cells included).
+- Concurrency (`StatusSinceConcurrencyDbTest`): out-of-order commits of two checks, a check and the backfill waiting for a
+  row held by another connection (MySQL / MariaDB / PostgreSQL), and an older check committed after a newer change
+  (12:00:00 / 12:00:30 / 12:01: no wrong "since"). Backfill ties on the same second, unknown tenant.
+
 ## [1.46.1] - 2026-12-19
 
 ### Fixed

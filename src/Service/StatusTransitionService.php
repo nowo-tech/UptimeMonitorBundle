@@ -344,6 +344,7 @@ final readonly class StatusTransitionService
 
         if (!$previous instanceof CheckStatus) {
             $monitor->setLastKnownStatus($current);
+            $this->markStatusChanged($monitor, $result);
             $this->updateIncidentState($monitor, $current, $result->getMessage(), $emit);
 
             return;
@@ -356,9 +357,27 @@ final readonly class StatusTransitionService
         }
 
         $monitor->setLastKnownStatus($current);
+        $this->markStatusChanged($monitor, $result);
         $this->updateIncidentState($monitor, $current, $result->getMessage(), $emit);
         $this->resetDownNotifyStreak($monitor, $current);
         $this->sendTransitionNotification($monitor, $current, $previous, $result->getMessage(), $alert);
+    }
+
+    /**
+     * Since 1.47: stores when the known status changed, the time of the check that changed it. Runs in the check's
+     * unit of work, on the monitor row it locked and read again ({@see CheckExecutorService}), so concurrent checks
+     * queue on the row. A replayed unit writes the same value (the check time is taken before the unit).
+     *
+     * A check whose network step started before the stored change but committed after it still sets the status (the
+     * 1.46 status semantics are unchanged); its time is older than the stored one, which belongs to the other status.
+     * The time is then cleared (no "since" shown until the next change) rather than kept wrong or moved back.
+     */
+    private function markStatusChanged(Monitor $monitor, CheckResult $result): void
+    {
+        $at     = $result->getCheckedAt();
+        $stored = $monitor->getStatusChangedAt();
+        // @igor-ignore - Doctrine entity locked for this unit of work; not a shared service.
+        $monitor->setStatusChangedAt($stored instanceof DateTimeImmutable && $at < $stored ? null : $at);
     }
 
     /**

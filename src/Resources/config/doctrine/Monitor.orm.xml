@@ -22,6 +22,7 @@
         <field name="nextCheckAt" column="next_check_at" type="datetime_immutable" nullable="true"/>
         <field name="lastKnownStatus" column="last_known_status" type="string" length="16" nullable="true" enum-type="Nowo\UptimeMonitorBundle\Enum\CheckStatus"/>
         <field name="lastAlertAt" column="last_alert_at" type="datetime_immutable" nullable="true"/>
+        <field name="statusChangedAt" column="status_changed_at" type="datetime_immutable" nullable="true"/>
         <field name="createdAt" type="datetime_immutable"/>
         <field name="pushKey" column="push_key" type="string" length="32" nullable="true"/>
         <field name="pushTokenHash" column="push_token_hash" type="string" length="64" nullable="true"/>

@@ -10,6 +10,7 @@ use Nowo\UptimeMonitorBundle\Repository\CheckResultRepository;
 use Nowo\UptimeMonitorBundle\Repository\MonitorRepository;
 use Nowo\UptimeMonitorBundle\Repository\TenantRepository;
 use Nowo\UptimeMonitorBundle\Service\DashboardViewBuilder;
+use Nowo\UptimeMonitorBundle\Ui\MonitorHeaderMeta;
 use Symfony\Bundle\FrameworkBundle\Controller\AbstractController;
 use Symfony\Component\HttpFoundation\JsonResponse;
 use Symfony\Component\HttpFoundation\Response;
@@ -64,11 +65,13 @@ final class HistoryApiController extends AbstractController
             'monitor_id'      => $id,
             'last_status'     => $latest?->getStatus()->value,
             'last_checked_at' => $latest?->getCheckedAt()->format(DateTimeInterface::ATOM),
-            'uptime_24h'      => $detail['uptime_24h'],
-            'uptime_30d'      => $detail['uptime_30d'],
-            'history'         => $detail['history'],
-            'events'          => $detail['events'],
-            'latency_series'  => $detail['latency_series'],
+            // Since 1.47: when the shown status started (stored at the change; null while unknown for that status).
+            'status_since'   => MonitorHeaderMeta::sinceAt($monitor, $latest?->getStatus())?->format(DateTimeInterface::ATOM),
+            'uptime_24h'     => $detail['uptime_24h'],
+            'uptime_30d'     => $detail['uptime_30d'],
+            'history'        => $detail['history'],
+            'events'         => $detail['events'],
+            'latency_series' => $detail['latency_series'],
         ]);
     }
 }

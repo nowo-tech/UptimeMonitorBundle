@@ -27,6 +27,8 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Command/RunDueChecksCommand.php` | CLI command | FR-CLI-001 |
 | `Command/SeedDemoCommand.php` | CLI demo seed | FR-CLI-002 |
 | `Command/SyncSchemaCommand.php` | CLI schema sync | FR-CLI-003 |
+| `Command/BackfillStatusSinceCommand.php` | CLI backfill of the status change time (1.47) | FR-CLI-004 |
+| `Service/StatusSinceBackfillService.php` | Status change time backfill: one locked unit per monitor, from kept results (1.47) | FR-CLI-004, FR-CHECK-005 |
 | `Service/UptimeDataClearService.php` | Data clear CLI backing | FR-CLI-004 |
 
 ## Check runners
@@ -48,6 +50,7 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Service/DueChecksRunner.php` | Due checks runner | FR-CHECK-003 |
 | `Service/MonitorGoneException.php` | A monitor deleted while its check ran (1.29.0) | FR-CHECK-003 |
 | `Service/StatusTransitionService.php` | Status transition & incidents | FR-CHECK-005 |
+| `Support/ExceptionClass.php` | Exception class names for logs, cut at the first NUL byte (1.46.1) | FR-CHECK-005 |
 
 ## Controllers
 
@@ -238,6 +241,7 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Event/MonitorPausedEvent.php` | After-commit, id-only: admin UI pause / resume (1.25) | FR-EVENT-002 |
 | `Event/UptimePageEvent.php` | Host header actions and sections of the dashboard and monitor pages | FR-EVENT-002 |
 | `Event/MonitorShowLiveUpdatesEvent.php` | Monitor page live updates per request (1.30): history URL or none, script root attributes (validated names) | FR-EVENT-002 |
+| `Event/CheckConnectionEvent.php` | TCP / SSL connection attempt of a check (1.46; listener failures logged, never change the result) | FR-EVENT-002 |
 
 ## Routing & tenants
 
@@ -267,6 +271,7 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Ui/MonitorShowLayout.php` | Monitor page layout of `web_ui.monitor_show` (slots, region order, log and header options; 1.30) | FR-UI-005 |
 | `Ui/MonitorLogSort.php` | Sortable check log of the monitor page (`log_sort` / `log_dir`, 1.30) | FR-UI-005 |
 | `Ui/MonitorHeaderActions.php` | Icon buttons of the monitor page header (`web_ui.monitor_show.header.icons`, 1.30) | FR-UI-005 |
+| `Ui/MonitorHeaderMeta.php` | Monitor page header meta line and status "since" (`web_ui.monitor_show.header.meta` / `status_since`, 1.47) | FR-UI-005 |
 | `Ui/NewMonitorState.php` | New monitor for a host-placed opener (1.22, UM-6): form URL, label, disabled reason at the monitor limit | FR-UI-005 |
 
 ## Tenant limits
@@ -536,8 +541,8 @@ Since 1.43 — REQ-RUNTIME-004 (see [`009-runtime-settings/spec.md`](../009-runt
 | Category | Files | Mapped |
 | --- | ---: | ---: |
 | Bundle & DI | 5 | 5 |
-| CLI | 7 | 7 |
-| Check runners | 14 | 14 |
+| CLI | 9 | 9 |
+| Check runners | 15 | 15 |
 | Controllers | 8 | 8 |
 | REST API | 3 | 3 |
 | Persistence | 16 | 16 |
@@ -551,9 +556,9 @@ Since 1.43 — REQ-RUNTIME-004 (see [`009-runtime-settings/spec.md`](../009-runt
 | Async messaging | 2 | 2 |
 | Scheduler | 1 | 1 |
 | Monitor helpers | 5 | 5 |
-| Events | 8 | 8 |
+| Events | 9 | 9 |
 | Routing & tenants | 5 | 5 |
-| UI page contract | 13 | 13 |
+| UI page contract | 14 | 14 |
 | Tenant limits | 3 | 3 |
 | Frontend TypeScript | 11 | 11 |
 | SCSS themes | 13 | 13 |
@@ -567,6 +572,6 @@ Since 1.43 — REQ-RUNTIME-004 (see [`009-runtime-settings/spec.md`](../009-runt
 | Cross-tenant ports and shares | 24 | 24 |
 | Servers overview | 12 | 12 |
 | Runtime settings | 7 | 7 |
-| **Total production sources** | **351** | **351** |
+| **Total production sources** | **356** | **356** |
 
 Audit: `find src -type f ! -path '*/assets/dist/*' ! -name '*.test.ts' | wc -l` → **227** (2026-11-04; co-located `*.test.ts` excluded). `make check-spec-inventory` (run by `make release-check`) checks every row, stale rows and this total.

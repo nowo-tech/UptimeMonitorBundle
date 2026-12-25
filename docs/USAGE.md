@@ -157,6 +157,7 @@ under another parameter name stays visible, so put secrets in headers, basic aut
 | `nowo:uptime:rollup` | Build hourly/daily aggregates from detail rows |
 | `nowo:uptime:purge-detail` | Purge old `CheckResult` rows per retention (keyset batches of `retention.purge_batch_size`) |
 | `nowo:uptime:clear-data` | Delete all checks, aggregates, and incidents (keeps tenants/monitors; `--tenant`, `-n`) |
+| `nowo:uptime:backfill-status-since` | (1.47) Once after the upgrade: fill the last status change time of existing monitors from their kept check results (only null times; `--tenant`). See [UPGRADING](UPGRADING.md#to-1470) |
 | `nowo:uptime:purge-monitor-changes` | (1.33) Delete monitor change history older than `audit.history.retention_days`; `--anonymise-actor=<id>` replaces that actor identifier in every row instead (GDPR erasure) |
 | `nowo:uptime:apply-monitors` | (1.18) Create, update or prune push monitors from a monitors file: `--file=<json>`, `--token-file=<path>` or `--token-file=-` (stdin), `--tenant=<uuid>`, `--dry-run`, `--prune`. stdout is one JSON document; exit codes 0–6. See [PUSH-MONITORS.md → Monitors as code](PUSH-MONITORS.md#monitors-as-code) |
 

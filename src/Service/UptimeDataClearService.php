@@ -136,6 +136,7 @@ final readonly class UptimeDataClearService
         foreach ($monitors as $monitor) {
             $monitor
                 ->setLastKnownStatus(null)
+                ->setStatusChangedAt(null)
                 ->setLastAlertAt(null)
                 ->setNextCheckAt($now);
         }

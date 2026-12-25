@@ -25,6 +25,8 @@ type LatencySeries = {
 export type HistoryPayload = {
   last_status: string | null;
   last_checked_at: string | null;
+  /** Since 1.47: ATOM time of the last status change (null while unknown); absent from older servers. */
+  status_since?: string | null;
   uptime_24h: number | null;
   uptime_30d: number | null;
   history: { status: string; checked_at: string }[];
@@ -129,7 +131,7 @@ type StatusBadges = Record<string, { label: string; class: string; tone?: string
  * sits in the details card header, outside the root); without `data-status-badges` (a host template of 1.16) the
  * 1.x classes and the status name.
  */
-function applyStatus(root: HTMLElement, status: string): void {
+function applyStatus(root: HTMLElement, status: string, since: string | null | undefined): void {
   const statusEl =
     root.querySelector<HTMLElement>('[data-detail-status]') ??
     root.ownerDocument.querySelector<HTMLElement>('[data-detail-status]');
@@ -139,15 +141,91 @@ function applyStatus(root: HTMLElement, status: string): void {
   const badges = parseJson<StatusBadges>(statusEl.dataset.statusBadges);
   const badge = badges?.[status] ?? badges?.unknown;
   statusEl.className = badge?.class ?? `uptime-detail-status uptime-status-${status}`;
-  statusEl.textContent = badge === undefined ? status : badge.label;
+  const label = badge === undefined ? status : badge.label;
+  const sinceText = statusSinceText(statusEl, since);
+  statusEl.textContent = sinceText === null ? label : `${label} ${sinceText}`;
   if (badge?.tone !== undefined && statusEl.dataset.nowoUiPageStatus !== undefined) {
     statusEl.dataset.nowoUiPageStatus = badge.tone;
   }
 }
 
+/**
+ * Since 1.47 (`web_ui.monitor_show.header.status_since`): the "since" text of the badge. The server-rendered text is
+ * kept while the change time is the rendered instant. A new change time is written in the page's zone
+ * (`data-status-since-zone`, the Twig date time zone; the stored zone of the ATOM value when the browser cannot use
+ * it): `data-status-since-template` with `HH:mm` on the page's render date (`data-status-since-today`),
+ * `data-status-since-date-template` with `YYYY-MM-DD HH:mm` on another day, and the title `YYYY-MM-DD HH:mm:ss` (as
+ * the server's). A null change time clears the text, the title and the kept values. None without a template (the
+ * option off, a host template of 1.46). Exported for tests.
+ */
+export function statusSinceText(statusEl: HTMLElement, since: string | null | undefined): string | null {
+  const data = statusEl.dataset;
+  const template = data.statusSinceTemplate;
+  if (template === undefined) {
+    return null;
+  }
+  const instant = since === undefined || since === null ? Number.NaN : Date.parse(since);
+  if (since === undefined || since === null || since.length < 19 || Number.isNaN(instant)) {
+    if (data.statusSince !== undefined || data.statusSinceText !== undefined) {
+      delete data.statusSince;
+      delete data.statusSinceText;
+      statusEl.removeAttribute('title');
+    }
+
+    return null;
+  }
+  if (data.statusSinceText !== undefined && data.statusSince !== undefined && Date.parse(data.statusSince) === instant) {
+    return data.statusSinceText;
+  }
+  const clock = wallClock(since, data.statusSinceZone);
+  const dateTemplate = data.statusSinceDateTemplate;
+  const otherDay = data.statusSinceToday !== undefined && dateTemplate !== undefined && clock.date !== data.statusSinceToday;
+  const text = otherDay ? dateTemplate.replace('%date%', `${clock.date} ${clock.time}`) : template.replace('%time%', clock.time);
+  data.statusSince = since;
+  data.statusSinceText = text;
+  statusEl.title = `${clock.date} ${clock.seconds}`;
+
+  return text;
+}
+
+/**
+ * The wall clock of an ATOM time in `zone` (an IANA name or an offset); the ATOM value's own fields when the zone is
+ * missing or unknown to the browser.
+ */
+function wallClock(since: string, zone: string | undefined): { date: string; time: string; seconds: string } {
+  if (zone !== undefined && zone !== '') {
+    try {
+      const parts: Record<string, string> = {};
+      const format = new Intl.DateTimeFormat('en-CA', {
+        timeZone: zone,
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hourCycle: 'h23',
+      });
+      for (const part of format.formatToParts(new Date(since))) {
+        parts[part.type] = part.value;
+      }
+
+      return {
+        date: `${parts.year}-${parts.month}-${parts.day}`,
+        time: `${parts.hour}:${parts.minute}`,
+        seconds: `${parts.hour}:${parts.minute}:${parts.second}`,
+      };
+    } catch {
+      // An unknown zone: the stored zone of the value below.
+    }
+  }
+
+  return { date: since.slice(0, 10), time: since.slice(11, 16), seconds: since.slice(11, 19) };
+}
+
 /** Applies the history API payload to the detail page. Exported for tests. */
 export function applyHistoryPayload(root: HTMLElement, payload: HistoryPayload): void {
-  applyStatus(root, payload.last_status ?? 'unknown');
+  applyStatus(root, payload.last_status ?? 'unknown', payload.status_since);
 
   const checkedEl = root.querySelector<HTMLElement>('[data-detail-checked]');
   if (checkedEl !== null && payload.last_checked_at !== null) {
