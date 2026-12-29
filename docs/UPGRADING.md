@@ -8,6 +8,8 @@ This guide helps you upgrade between versions of the Uptime Monitor Bundle.
 - [From 1.3.7 to 1.3.8](#from-137-to-138)
 - [From 1.3.6 to 1.3.7](#from-136-to-137)
 - [Unreleased](#unreleased)
+- [To 1.48.0](#to-1480)
+  - [Monitor indexes (MySQL 9.7 foreign key check)](#monitor-indexes-mysql-97-foreign-key-check)
 - [To 1.47.0](#to-1470)
 - [To 1.46.1](#to-1461)
 - [To 1.46.0](#to-1460)
@@ -160,6 +162,82 @@ composer update nowo-tech/uptime-monitor-bundle
 ```
 
 ## Unreleased
+
+## To 1.48.0
+
+From **1.47.0**: `composer update nowo-tech/uptime-monitor-bundle`. No configuration change, no BC break. Two indexes
+of `uptime_monitor` change (below); run the statements once per database.
+
+### Monitor indexes (MySQL 9.7 foreign key check)
+
+MySQL 9.7 checks foreign keys in the SQL layer (`innodb_native_foreign_keys=OFF` by default) and skips the child-side
+check when the first index led by the foreign key column is composite and the written row has NULL in a later column
+of it. MySQL puts UNIQUE indexes before plain ones, so up to 1.47 the first index led by `uptime_monitor.tenant_id` was
+`uniq_uptime_monitor_origin_key (tenant_id, origin_key)`, and a monitor without an origin key (every monitor created in
+the UI) could be written for a tenant that does not exist. The plain `idx_uptime_monitor_tenant_next (tenant_id,
+next_check_at)` had the same shape. MySQL 8.x, MariaDB, PostgreSQL and SQLite always enforced the key.
+
+1.48 reverses the unique index to `uniq_uptime_monitor_origin_key (origin_key, tenant_id)` (the same uniqueness) and
+replaces the plain one with `idx_uptime_monitor_next_tenant (next_check_at, tenant_id)` (the due-check scan reads
+`next_check_at` across tenants). The first index led by `tenant_id` is then its single-column foreign key index
+`IDX_CBC426E79033212A`. Every other foreign key of the bundle was checked (the test suite writes an orphan row for each
+on a fresh schema, on MySQL 8.4 and 9.7, MariaDB, PostgreSQL and SQLite).
+
+The statements use the default table names. With `doctrine.table_prefix` (e.g. `app_`), prefix the table and the two
+named indexes (`app_uptime_monitor`, `app_uniq_uptime_monitor_origin_key`, ...) and take the name of the single-column
+`tenant_id` index from `doctrine:schema:update --dump-sql` (Doctrine derives it from the table name).
+
+**`nowo:uptime:sync-schema` does not do this change**: it only adds what is missing (it would add
+`idx_uptime_monitor_next_tenant` and keep the old indexes, which leaves the foreign key unchecked). If it already ran on
+1.48, leave `ADD INDEX idx_uptime_monitor_next_tenant ...` (or its `CREATE INDEX`) out of the statements below.
+`doctrine:migrations:diff` generates the change; on MySQL / MariaDB it works only when the table has the single-column
+`tenant_id` index, as Doctrine creates it.
+
+**1. Look for orphan monitors** (rows such a server accepted). Run this before and after the change; it must return no
+row:
+
+```sql
+SELECT m.id, m.tenant_id FROM uptime_monitor m LEFT JOIN uptime_tenant t ON t.id = m.tenant_id WHERE t.id IS NULL;
+```
+
+A monitor of no tenant is shown nowhere and never runs; delete it (its check results, aggregates, incidents and
+shares go with it through their `ON DELETE CASCADE`; child monitors keep running with `parent_id` set to NULL):
+`DELETE FROM uptime_monitor WHERE tenant_id NOT IN (SELECT id FROM uptime_tenant);`.
+
+**2. Change the indexes.**
+
+MySQL / MariaDB (in one statement, so the foreign key always has an index):
+
+```sql
+ALTER TABLE uptime_monitor DROP INDEX uniq_uptime_monitor_origin_key, ADD UNIQUE INDEX uniq_uptime_monitor_origin_key (origin_key, tenant_id), DROP INDEX idx_uptime_monitor_tenant_next, ADD INDEX idx_uptime_monitor_next_tenant (next_check_at, tenant_id);
+```
+
+If `SHOW INDEX FROM uptime_monitor WHERE Seq_in_index = 1 AND Column_name = 'tenant_id';` lists no
+`IDX_CBC426E79033212A` (MySQL then refuses the statement above with error 1553), use instead:
+
+```sql
+ALTER TABLE uptime_monitor ADD INDEX IDX_CBC426E79033212A (tenant_id), DROP INDEX uniq_uptime_monitor_origin_key, ADD UNIQUE INDEX uniq_uptime_monitor_origin_key (origin_key, tenant_id), DROP INDEX idx_uptime_monitor_tenant_next, ADD INDEX idx_uptime_monitor_next_tenant (next_check_at, tenant_id);
+```
+
+Do not only add a single-column `tenant_id` index (`CREATE INDEX ... (tenant_id)`): MySQL still puts the UNIQUE index
+first, and keeps the order of creation among plain indexes.
+
+PostgreSQL / SQLite:
+
+```sql
+DROP INDEX uniq_uptime_monitor_origin_key;
+CREATE UNIQUE INDEX uniq_uptime_monitor_origin_key ON uptime_monitor (origin_key, tenant_id);
+DROP INDEX idx_uptime_monitor_tenant_next;
+CREATE INDEX idx_uptime_monitor_next_tenant ON uptime_monitor (next_check_at, tenant_id);
+CREATE INDEX IF NOT EXISTS IDX_CBC426E79033212A ON uptime_monitor (tenant_id);
+```
+
+The test `tests/Integration/Service/ForeignKeyIndexOrderDdlDbTest.php` rebuilds the 1.47 indexes, runs these statements
+and checks that the schema diff is empty afterwards and the tenant key is enforced (MySQL 8.4 and 9.7, MariaDB 11.4,
+PostgreSQL 16, SQLite).
+
+Rollback (1.47): the same statements with the old column order, `uniq_uptime_monitor_origin_key (tenant_id, origin_key)`
+and `idx_uptime_monitor_tenant_next (tenant_id, next_check_at)` instead of `idx_uptime_monitor_next_tenant`.
 
 ## To 1.47.0
 

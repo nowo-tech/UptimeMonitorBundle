@@ -43,7 +43,7 @@ final class TablePrefixListenerTest extends TestCase
 
         self::assertSame('uptime_monitor', $em->getClassMetadata(Monitor::class)->getTableName());
         self::assertSame('uptime_check_result', $em->getClassMetadata(CheckResult::class)->getTableName());
-        self::assertArrayHasKey('idx_uptime_monitor_tenant_next', $em->getClassMetadata(Monitor::class)->table['indexes'] ?? []);
+        self::assertArrayHasKey('idx_uptime_monitor_next_tenant', $em->getClassMetadata(Monitor::class)->table['indexes'] ?? []);
     }
 
     public function testPrefixIsPrependedToEveryBundleTableIndexAndUniqueConstraint(): void
@@ -63,7 +63,7 @@ final class TablePrefixListenerTest extends TestCase
             self::assertSame($table, $em->getClassMetadata($class)->getTableName(), $class);
         }
 
-        self::assertArrayHasKey('app_idx_uptime_monitor_tenant_next', $em->getClassMetadata(Monitor::class)->table['indexes'] ?? []);
+        self::assertArrayHasKey('app_idx_uptime_monitor_next_tenant', $em->getClassMetadata(Monitor::class)->table['indexes'] ?? []);
         self::assertArrayHasKey('app_uniq_uptime_tenant_slug', $em->getClassMetadata(Tenant::class)->table['uniqueConstraints'] ?? []);
         self::assertArrayHasKey('app_uniq_uptime_aggregate_bucket', $em->getClassMetadata(CheckAggregate::class)->table['uniqueConstraints'] ?? []);
     }

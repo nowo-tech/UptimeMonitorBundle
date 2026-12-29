@@ -14,12 +14,17 @@ use function sprintf;
 
 /**
  * A monitored target (HTTP, TCP, DNS, SSL, ping, group or push) of a tenant, with its schedule and last known status.
+ *
+ * Since 1.48 no composite index starts with `tenant_id`: the first index led by it is its single-column foreign key
+ * index. MySQL 9.7 (`innodb_native_foreign_keys=OFF`) skips the child-side foreign key check when that first index is
+ * composite and the row has NULL in a later column of it, and MySQL puts UNIQUE indexes first, so
+ * `uniq_uptime_monitor_origin_key (tenant_id, origin_key)` let a monitor point at no tenant.
  */
 #[ORM\Entity]
 #[ORM\Table(name: 'uptime_monitor')]
-#[ORM\Index(name: 'idx_uptime_monitor_tenant_next', columns: ['tenant_id', 'next_check_at'])]
+#[ORM\Index(name: 'idx_uptime_monitor_next_tenant', columns: ['next_check_at', 'tenant_id'])]
 #[ORM\UniqueConstraint(name: 'uniq_uptime_monitor_push_key', columns: ['push_key'])]
-#[ORM\UniqueConstraint(name: 'uniq_uptime_monitor_origin_key', columns: ['tenant_id', 'origin_key'])]
+#[ORM\UniqueConstraint(name: 'uniq_uptime_monitor_origin_key', columns: ['origin_key', 'tenant_id'])]
 class Monitor
 {
     /** Created in the UI, by a backup import, the demo seed or host code (every monitor before 1.18). */

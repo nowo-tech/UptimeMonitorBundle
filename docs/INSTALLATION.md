@@ -81,20 +81,24 @@ otherwise. Existing rows take the default `ui`; there is no backfill.
 ALTER TABLE uptime_monitor
   ADD origin VARCHAR(8) DEFAULT 'ui' NOT NULL,
   ADD origin_key VARCHAR(64) DEFAULT NULL;
-CREATE UNIQUE INDEX uniq_uptime_monitor_origin_key ON uptime_monitor (tenant_id, origin_key);
+CREATE UNIQUE INDEX uniq_uptime_monitor_origin_key ON uptime_monitor (origin_key, tenant_id);
 
 -- PostgreSQL
 ALTER TABLE uptime_monitor ADD origin VARCHAR(8) DEFAULT 'ui' NOT NULL;
 ALTER TABLE uptime_monitor ADD origin_key VARCHAR(64) DEFAULT NULL;
-CREATE UNIQUE INDEX uniq_uptime_monitor_origin_key ON uptime_monitor (tenant_id, origin_key);
+CREATE UNIQUE INDEX uniq_uptime_monitor_origin_key ON uptime_monitor (origin_key, tenant_id);
 
 -- SQLite
 ALTER TABLE uptime_monitor ADD COLUMN origin VARCHAR(8) DEFAULT 'ui' NOT NULL;
 ALTER TABLE uptime_monitor ADD COLUMN origin_key VARCHAR(64) DEFAULT NULL;
-CREATE UNIQUE INDEX uniq_uptime_monitor_origin_key ON uptime_monitor (tenant_id, origin_key);
+CREATE UNIQUE INDEX uniq_uptime_monitor_origin_key ON uptime_monitor (origin_key, tenant_id);
 ```
 
 Rollback: drop the index, then the two columns (1.17.x does not map them).
+
+Since 1.48 the unique index lists `origin_key` first (1.18 to 1.47 had `(tenant_id, origin_key)`, which MySQL 9.7 lets
+skip the tenant foreign key check); an existing install changes it with the statements of
+[UPGRADING › To 1.48.0](UPGRADING.md#to-1480).
 
 ## Twig Extra Bundle (REQ-TWIG-004)
 

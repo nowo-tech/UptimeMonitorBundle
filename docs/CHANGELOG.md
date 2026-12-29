@@ -7,6 +7,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ## Table of contents
 
 - [[Unreleased]](#unreleased)
+  - [Fixed (1.48.0, Unreleased)](#fixed-1480-unreleased)
 - [[1.47.0] - 2026-12-25](#1470---2026-12-25)
 - [[1.46.1] - 2026-12-19](#1461---2026-12-19)
 - [[1.46.0] - 2026-12-19](#1460---2026-12-19)
@@ -111,6 +112,20 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - [[1.0.0] - 2026-07-06](#100---2026-07-06)
 
 ## [Unreleased]
+
+### Fixed (1.48.0, Unreleased)
+
+- **Monitors: the tenant foreign key is enforced on MySQL 9.7.** MySQL 9.7 checks foreign keys in the SQL layer
+  (`innodb_native_foreign_keys=OFF`) and skips the child-side check when the first index led by the foreign key column
+  is composite and the row has NULL in a later column of it. MySQL puts UNIQUE indexes first, so the first index led by
+  `uptime_monitor.tenant_id` was `uniq_uptime_monitor_origin_key (tenant_id, origin_key)`, and a monitor without an
+  origin key could be written for a missing tenant. The unique index is now `(origin_key, tenant_id)` and
+  `idx_uptime_monitor_tenant_next (tenant_id, next_check_at)` is replaced by `idx_uptime_monitor_next_tenant
+  (next_check_at, tenant_id)` (attributes and XML mapping); the first index led by `tenant_id` is its single-column
+  one. A new test writes an orphan row for every foreign key of a fresh schema and expects a refusal (SQLite, and with
+  `UPTIME_TEST_DATABASE_URL` MySQL 8.4, MySQL 9.7 (new "Load readiness" cell), MariaDB 11.4 and PostgreSQL 16), and
+  checks the server's key order on MySQL / MariaDB. Existing databases: `nowo:uptime:sync-schema` does not change
+  existing indexes; run the statements and the orphan check query of [UPGRADING › To 1.48.0](UPGRADING.md#to-1480).
 
 ## [1.47.0] - 2026-12-25
 
