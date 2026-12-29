@@ -6,6 +6,7 @@ namespace Nowo\UptimeMonitorBundle\Tests\Integration\Servers;
 
 use DateTimeImmutable;
 use Doctrine\DBAL\Configuration as DbalConfiguration;
+use Doctrine\DBAL\Platforms\MariaDBPlatform;
 use Doctrine\DBAL\Platforms\PostgreSQLPlatform;
 use Doctrine\DBAL\Platforms\SQLitePlatform;
 use Doctrine\ORM\EntityManagerInterface;
@@ -305,9 +306,11 @@ final class ServersOverviewDbTest extends TestCase
             self::assertStringNotContainsString('SubPlan', $plan, $plan);
         } else {
             $connection->fetchAllAssociative('ANALYZE TABLE ' . $table); // returns a result set: fetched, not executed
-            $plan  = $connection->fetchAllAssociative('EXPLAIN ' . $sql, $ids);
-            $text  = implode("\n", array_map(static fn (array $row): string => implode(' | ', array_map(static fn (mixed $v): string => (string) $v, $row)), $plan));
-            $outer = 0;
+            // MySQL 9.7 prints a tree by default (explain_format): ask for the tabular plan; MariaDB has no FORMAT=TRADITIONAL.
+            $explain = $platform instanceof MariaDBPlatform ? 'EXPLAIN ' : 'EXPLAIN FORMAT=TRADITIONAL ';
+            $plan    = $connection->fetchAllAssociative($explain . $sql, $ids);
+            $text    = implode("\n", array_map(static fn (array $row): string => implode(' | ', array_map(static fn (mixed $v): string => (string) $v, $row)), $plan));
+            $outer   = 0;
             foreach ($plan as $row) {
                 self::assertNotSame('DEPENDENT SUBQUERY', strtoupper((string) ($row['select_type'] ?? '')), $text);
                 if (($row['table'] ?? null) === 'c') {

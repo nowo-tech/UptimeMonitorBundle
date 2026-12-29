@@ -74,7 +74,7 @@ final class SchemaSyncServiceDbTest extends TestCase
             ['CREATE SEQUENCE new_seq', 'ALTER TABLE uptime_tag ADD extra INT'],
             $service->filterExistingSchemaObjects([
                 'CREATE TABLE uptime_tag (id INT)',
-                'CREATE INDEX idx_uptime_monitor_tenant_next ON uptime_monitor (tenant_id)',
+                'CREATE INDEX idx_uptime_monitor_next_tenant ON uptime_monitor (next_check_at, tenant_id)',
                 'CREATE SEQUENCE new_seq',
                 'ALTER TABLE uptime_tag ADD extra INT',
             ]),
