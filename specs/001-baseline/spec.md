@@ -145,6 +145,40 @@ As an operator, I manage appearance, history, reverse-proxy, tags, and JSON back
 
 ---
 
+### Requirements used by the code inventory
+
+- **FR-MDL-001**: Domain enums for monitor types (HTTP, HTTPS, TCP, ping, DNS, SSL, group, push), check statuses (up, down, degraded, unknown) and rollup periods (hour, day, month, year).
+- **FR-MDL-002**: `CheckResultDto` carries the result of one check before it is stored.
+- **FR-CTRL-001**: `AbstractUptimeController` is the base controller of the bundle HTTP actions.
+- **FR-MON-001**: `MonitorController` serves the monitor detail, create, edit, delete and pause actions of a tenant, as pages and dialogs.
+- **FR-MON-002**: `MonitorFactory` maps the monitor form data to the `Monitor` entity and back.
+- **FR-MON-003**: `MonitorRetryService` applies retries before down and upside-down mode.
+- **FR-MON-004**: `MonitorBackupService` exports and imports monitors as JSON without history, with secrets redacted on export and tenant limits applied on import.
+- **FR-MON-005**: Monitor helpers parse header lines, match status codes and read monitor and tenant settings.
+- **FR-MON-006**: The `monitor-form-modal.ts` module drives the monitor form dialog.
+- **FR-MON-007**: The `uptime-monitor-detail.ts` module drives the monitor detail page.
+- **FR-METRICS-001**: `UptimeMetricsService` computes uptime percentages and history bar segments from checks and rollups.
+- **FR-METRICS-002**: `CheckLatencyNormalizer` raises a reported latency to the configured minimum; a per-monitor value wins over the global one.
+- **FR-SETTINGS-001**: `SettingsController` serves the settings screens of each tenant.
+- **FR-STATUS-001**: `StatusPageController` serves a public, read-only status page per tenant.
+- **FR-TENANT-002**: `TenantDashboardSerializer` builds the quick statistics and event rows of a tenant dashboard.
+- **FR-TENANT-003**: `TenantSettingsMapper` maps the settings JSON of a tenant to the form models and back.
+- **FR-TWIG-001**: `UptimeUiExtension` exposes the UI framework and theme to Twig; its globals hold only request-independent configuration.
+- **FR-MSG-001**: `RunDueChecksMessage` triggers a scan of the due checks through Messenger or the Scheduler.
+- **FR-MSG-002**: `RunDueChecksMessageHandler` runs the scan, and logs and rethrows failures so the host retry strategy applies.
+- **FR-SCHED-001**: `UptimeMonitorScheduleProvider` registers the periodic scan when scheduler mode is enabled, under a lock when `scheduler.lock` is configured.
+- **FR-SEARCH-001**: Monitor search (palette and SearchKit) returns only the monitors the viewer may see, per searched tenant.
+- **FR-SEARCH-002**: A search result shows only the origin of a monitor target; user info, path, query and fragment are dropped, and ambiguous URLs show no host.
+- **FR-APPLY-001**: `nowo:uptime:apply-monitors` applies push monitors defined in a file and reports entries by key and refusals as a JSON pointer plus a code, never a secret.
+- **FR-APPLY-002**: The monitors file (schema v1) is validated strictly: unknown keys are refused and every error is collected before the run is refused.
+- **FR-APPLY-003**: Push tokens arrive only from a 0600 file or a non-interactive stdin and are reduced to their SHA-256 at once.
+- **FR-APPLY-004**: The apply engine creates, updates, keeps or prunes file monitors in one transaction under tenant locks, and never adopts or prunes monitors created in the UI.
+- **FR-APPLY-005**: `MonitorsAppliedEvent` is dispatched once per tenant after the commit, with keys, ids and changed field names only.
+- **FR-APPLY-006**: Refusals and write failures are reported without a previous exception, so no token or input value travels with them.
+- **FR-BUILD-001**: The built JavaScript and CSS under `Resources/public/` are produced with Vite from the sources under `Resources/assets/`.
+- **FR-BUILD-002**: `vite-env.d.ts` holds the TypeScript type shims of the Vite build.
+- **FR-STYLE-001**: The dashboard styles are SCSS partials and themes under `Resources/assets/scss/`.
+
 ## Explicit non-goals
 
 - Advanced status-page white-label branding beyond tenant appearance settings.

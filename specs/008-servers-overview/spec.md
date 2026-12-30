@@ -3,7 +3,7 @@
 **Feature Branch**: `feat/1.41.0-servers-overview`  
 **Created**: 2026-12-02  
 **Status**: Implemented (1.41.0); FR-SERVERS-010 implemented (Unreleased, 1.42.0)  
-**Input**: Beacon request 2026-11-30 (ROADMAP *Servers overview for push monitors*, extends spec 175): one Uptime view with
+**Input**: host application request 2026-11-30 (ROADMAP *Servers overview for push monitors*, extends spec 175): one Uptime view with
 every server health push monitor of the active context, a row or card per server with its status, last push and metrics
 against the thresholds, sortable and filterable, *no data* first, each linking to the monitor.
 

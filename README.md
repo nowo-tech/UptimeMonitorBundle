@@ -116,7 +116,7 @@ make demo-screenshots   # reseeds the demo and refreshes docs/images/demo/*.webp
 - [GitHub Actions CI requirements](docs/GITHUB_CI.md)
 - [Scheduling](docs/SCHEDULING.md)
 - [Concurrency (REQ-RUNTIME-003): write paths, 409 + CONFLICT codes, residual risks](docs/CONCURRENCY.md)
-- [High load (Beacon spec 239): transactions, races, lock order](docs/HIGH-LOAD.md)
+- [High load (host application spec 239): transactions, races, lock order](docs/HIGH-LOAD.md)
 - [Check types](docs/CHECK-TYPES.md)
 - [Push monitors — server health](docs/PUSH-MONITORS.md) (and [monitors as code](docs/PUSH-MONITORS.md#monitors-as-code): `nowo:uptime:apply-monitors`)
 - [Monitor configuration (Uptime Kuma parity)](docs/MONITOR-CONFIGURATION.md)

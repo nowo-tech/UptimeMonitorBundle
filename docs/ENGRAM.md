@@ -38,4 +38,4 @@ After installation, Cursor can run `engram mcp` via `.cursor/mcp.json`. Use Engr
 ## References
 
 - [SPEC-DRIVEN-DEVELOPMENT.md](SPEC-DRIVEN-DEVELOPMENT.md)
-- [BUNDLES_FULL_SPECS_CHECKLIST.md](../BUNDLES_FULL_SPECS_CHECKLIST.md) (monorepo)
+- BUNDLES_FULL_SPECS_CHECKLIST.md (monorepo)

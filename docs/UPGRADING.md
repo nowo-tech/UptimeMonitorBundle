@@ -491,7 +491,7 @@ nowo_uptime_monitor:
             enabled: false      # the route does not exist
 ```
 
-To serve it under your own URL and tenants (e.g. Beacon, `/dashboard/uptime/servers`, the tenants of the active context):
+To serve it under your own URL and tenants (for example `/dashboard/uptime/servers`, the tenants of the active context):
 
 ```yaml
 nowo_uptime_monitor:
@@ -636,7 +636,7 @@ composer update nowo-tech/uptime-monitor-bundle
 Target the next minor, from **1.34.x**: `composer update nowo-tech/uptime-monitor-bundle`. Everything is additive; no
 configuration change is needed and **no schema change unless you enable shares**.
 
-- **New ports (Beacon spec 225), all autowirable:** `Query\MonitorQueryInterface` (cross-tenant lists and counts as
+- **New ports (host application spec 225), all autowirable:** `Query\MonitorQueryInterface` (cross-tenant lists and counts as
   read models), `Service\BulkTenantProvisionerInterface` (`setEnabledMany()`), `Repository\MonitorRepositoryInterface`
   (`findInTenant()`), `Security\MonitorIdAwareUptimeMonitorAccessCheckerInterface` (`canViewMonitorId()`). Each is a new
   interface, so a host class implementing `TenantProvisionerInterface` or a checker interface keeps compiling.
@@ -869,7 +869,7 @@ From **1.28.3**:
 composer update nowo-tech/uptime-monitor-bundle
 ```
 
-Target 1.29.0 (minor, no BC break). High load readiness (Beacon spec 239), see [HIGH-LOAD.md](HIGH-LOAD.md).
+Target 1.29.0 (minor, no BC break). High load readiness (host application spec 239), see [HIGH-LOAD.md](HIGH-LOAD.md).
 
 - **New requires:** `nowo-tech/transaction-contract` ^1.0 and `nowo-tech/transaction-doctrine` ^1.1 (DBAL `^3.8.2 || ^4`).
 - **DBAL 3:** set `doctrine.dbal.use_savepoints: true`. Without it a bundle failure inside a transaction your code opened
@@ -1123,7 +1123,7 @@ composer update nowo-tech/uptime-monitor-bundle
   persisted incident (`$event->incident->getId()` / `$event->getIncidentId()` is set), and a failed flush dispatches
   nothing. A listener that persisted entities without flushing still works: the bundle flushes once more after the
   dispatch, but those rows are no longer written in the same flush as the check result. A listener that flushes or
-  opens its own transaction (as Symfony Beacon's) needs no change. An exception thrown by a listener is now caught
+  opens its own transaction (as the host application's does) needs no change. An exception thrown by a listener is now caught
   and logged (its class only) after the check is stored, and the dashboard sync and the parent group refresh still
   run. In 1.24 it escaped before the check's flush: that check was not stored by its own flush, and what was pending in
   the unit of work could be written by a later flush of the same scan.
@@ -1390,7 +1390,7 @@ php bin/console assets:install
   for every monitor should hide the links when `monitor.fileManaged` is true (the bundle's own actions already do).
   The edit route answers a dialog request (`X-Uptime-Modal: 1`) with a plain-text 409 that the bundle's dialog shows.
 - **Monitor page overrides:** `monitor/show.html.twig` renders a new block `monitor_origin_badge` in the first card
-  header ("Managed from file (key)", empty for UI monitors). A host that overrides the page (Beacon:
+  header ("Managed from file (key)", empty for UI monitors). A host that overrides the page (the host application:
   `uptime/monitor_show.html.twig`) can render the same block, or use the view fields `monitor.fileManaged` and
   `monitor.originKey`.
 - **Form markup:** the sections and rows of the types other than the selected one now carry `hidden` in the server

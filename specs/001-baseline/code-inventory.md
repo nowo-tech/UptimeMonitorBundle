@@ -84,8 +84,8 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Doctrine/UptimeSavepoint.php` | Runs bulk bundle statements in a savepoint inside an application transaction (1.28.0) | FR-ENTITY-001 |
 | `Doctrine/ExcludedEntityNamespaceDriver.php` | Keeps a default mapping driver of another manager from claiming the bundle entities (1.26.0) | FR-ENTITY-001 |
 | `Doctrine/PrivateManagerRepositoryFactory.php` | Repository factory owned by each private manager (no leak across replaced managers, 1.27.x) | FR-ENTITY-001, FR-WORKER-001 |
-| `Doctrine/UptimeRowLock.php` | Locks a bundle row for the running unit of work and reads it again (1.29.0, Beacon spec 239) | FR-ENTITY-001, FR-WORKER-001 |
-| `Transaction/UptimeTransactionRunner.php` | Runner of every bundle write on transaction-doctrine (1.29.0, Beacon spec 239) | FR-ENTITY-001, FR-WORKER-001 |
+| `Doctrine/UptimeRowLock.php` | Locks a bundle row for the running unit of work and reads it again (1.29.0, host application spec 239) | FR-ENTITY-001, FR-WORKER-001 |
+| `Transaction/UptimeTransactionRunner.php` | Runner of every bundle write on transaction-doctrine (1.29.0, host application spec 239) | FR-ENTITY-001, FR-WORKER-001 |
 | `Doctrine/UptimeManagerRegistry.php` | The bundle's view of the Doctrine registry (bundle classes → private manager) | FR-ENTITY-001 |
 | `Entity/CheckAggregate.php` | Persistence model | FR-ENTITY-001 |
 | `Entity/CheckResult.php` | Persistence model | FR-ENTITY-001 |
@@ -157,7 +157,7 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Service/SummaryPayloadBuilder.php` | Status summary payload | FR-API-002 |
 | `Service/TenantDashboardSerializer.php` | Tenant dashboard JSON | FR-TENANT-002 |
 | `Service/TenantSettingsMapper.php` | Tenant settings mapping | FR-TENANT-003 |
-| `Service/UptimeMetricsService.php` | Prometheus-style metrics | FR-METRICS-001 |
+| `Service/UptimeMetricsService.php` | Uptime percentages and history bar segments | FR-METRICS-001 |
 | `Translation/UptimeTranslation.php` | Translation helper | FR-I18N-003 |
 
 ## Notifications
@@ -199,7 +199,7 @@ This file proves that **every production source artifact** under `src/` is refer
 | --- | --- | --- |
 | `Service/SchemaSyncService.php` | Schema sync | FR-CLI-003 |
 | `EventSubscriber/ClosedEntityManagerSubscriber.php` | Replaces a closed EntityManager before a bundle route runs (workers without kernel reset) | FR-ENTITY-001, FR-WORKER-001 |
-| `EventSubscriber/StorageFailureSubscriber.php` | 503 + Retry-After / 409 for storage failures on the bundle routes (1.29.0, Beacon spec 239) | FR-ENTITY-001, FR-WORKER-001 |
+| `EventSubscriber/StorageFailureSubscriber.php` | 503 + Retry-After / 409 for storage failures on the bundle routes (1.29.0, host application spec 239) | FR-ENTITY-001, FR-WORKER-001 |
 | `EventSubscriber/WorkerBoundaryResetListener.php` | Drops the bundle's private entity manager at the outermost worker boundaries (REQ-RUNTIME-002; outermost since 1.28.0) | FR-ENTITY-001, FR-WORKER-001 |
 
 ## Async messaging
@@ -463,7 +463,7 @@ Since 1.33 — audit trail of monitor changes (see [`005-monitor-change-audit/sp
 
 ## Cross-tenant ports and shares
 
-Since 1.35 — Beacon spec 225 T005a (see [`006-cross-tenant-ports-and-shares/spec.md`](../006-cross-tenant-ports-and-shares/spec.md)).
+Since 1.35 — host application spec 225 T005a (see [`006-cross-tenant-ports-and-shares/spec.md`](../006-cross-tenant-ports-and-shares/spec.md)).
 
 | Source file | Spec section | Requirement IDs |
 | --- | --- | --- |
@@ -506,7 +506,7 @@ Since 1.35 — Beacon spec 225 T005a (see [`006-cross-tenant-ports-and-shares/sp
 
 ## Servers overview
 
-Since 1.41 — Beacon request 2026-11-30 (see [`008-servers-overview/spec.md`](../008-servers-overview/spec.md)).
+Since 1.41 — host application request 2026-11-30 (see [`008-servers-overview/spec.md`](../008-servers-overview/spec.md)).
 
 | Source file | Spec section | Requirement IDs |
 | --- | --- | --- |
