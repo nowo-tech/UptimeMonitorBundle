@@ -19,6 +19,7 @@
 - [Using it from a DDD / hexagonal application](#using-it-from-a-ddd--hexagonal-application)
 - [Cross-tenant reads and ports (1.35)](#cross-tenant-reads-and-ports-135)
   - [Report reads (1.36)](#report-reads-136)
+  - [Monitor shares](#monitor-shares)
 - [Overriding templates](#overriding-templates)
   - [Monitor page by configuration (1.30)](#monitor-page-by-configuration-130)
   - [Forms in templates (REQ-TWIG-005)](#forms-in-templates-req-twig-005)

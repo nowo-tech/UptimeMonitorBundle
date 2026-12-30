@@ -10,7 +10,9 @@ guest layout) and fill data blocks only. Contract test: `tests/Integration/Contr
 ## Table of contents
 
 - [Pages](#pages)
+  - [Settings pages](#settings-pages)
 - [Shared page context](#shared-page-context)
+  - [Form sections, flat panels and chart colours (1.17, 1.19)](#form-sections-flat-panels-and-chart-colours-117-119)
 - [Unique pages](#unique-pages)
 - [Per-page overrides](#per-page-overrides)
 - [Bundle partials](#bundle-partials)
