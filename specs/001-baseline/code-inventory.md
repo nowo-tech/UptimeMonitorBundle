@@ -2,7 +2,7 @@
 
 **Baseline spec**: [`spec.md`](spec.md)  
 **Package**: `nowo-tech/uptime-monitor-bundle`  
-**Last audited**: 2026-11-06 (Unreleased, 1.21 host hooks)
+**Last audited**: 2026-12-30 (1.48.0, 357/357 files; `make check-spec-inventory`)
 
 This file proves that **every production source artifact** under `src/` is referenced by the baseline specification. Test-only files under `tests/` and `*.test.ts` under `src/` are out of Packagist scope. Built assets under `Resources/public/` are documented as Vite/build outputs.
 
@@ -290,7 +290,8 @@ This file proves that **every production source artifact** under `src/` is refer
 | `Resources/assets/src/uptime-dashboard.ts` | Dashboard entrypoint | FR-UI-010 |
 | `Resources/assets/src/uptime-logger.ts` | Frontend logger | FR-UI-012 |
 | `Resources/assets/src/vite-env.d.ts` | Vite type shims | FR-BUILD-002 |
-| `Resources/public/assets/monitor-form-modal-Dv2liSJx.js` | Built frontend asset (hashed Vite chunk; rename the row when a build changes the hash) | FR-BUILD-001 |
+| `Resources/public/assets/monitor-form-modal-D3aI7m2R.js` | Built frontend asset: the hashed Vite chunk imported by `uptime-dashboard.js` and `uptime-monitor-detail.js` (rename the row when a build changes the hash) | FR-BUILD-001 |
+| `Resources/public/assets/monitor-form-modal-Dv2liSJx.js` | Built frontend asset of an earlier build, still in the repository and no longer imported | FR-BUILD-001 |
 | `Resources/public/auto.css` | Built frontend asset | FR-BUILD-001 |
 | `Resources/public/history-bar.css` | Built frontend asset | FR-BUILD-001 |
 | `Resources/public/uptime-dashboard.css` | Built frontend asset | FR-BUILD-001 |
@@ -560,7 +561,7 @@ Since 1.43 — REQ-RUNTIME-004 (see [`009-runtime-settings/spec.md`](../009-runt
 | Routing & tenants | 5 | 5 |
 | UI page contract | 14 | 14 |
 | Tenant limits | 3 | 3 |
-| Frontend TypeScript | 11 | 11 |
+| Frontend TypeScript | 12 | 12 |
 | SCSS themes | 13 | 13 |
 | Symfony config | 2 | 2 |
 | Translations | 7 | 7 |
@@ -572,6 +573,6 @@ Since 1.43 — REQ-RUNTIME-004 (see [`009-runtime-settings/spec.md`](../009-runt
 | Cross-tenant ports and shares | 24 | 24 |
 | Servers overview | 12 | 12 |
 | Runtime settings | 7 | 7 |
-| **Total production sources** | **356** | **356** |
+| **Total production sources** | **357** | **357** |
 
 Audit: `find src -type f ! -path '*/assets/dist/*' ! -name '*.test.ts' | wc -l` → **227** (2026-11-04; co-located `*.test.ts` excluded). `make check-spec-inventory` (run by `make release-check`) checks every row, stale rows and this total.

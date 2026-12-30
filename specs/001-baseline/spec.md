@@ -154,7 +154,7 @@ As an operator, I manage appearance, history, reverse-proxy, tags, and JSON back
 
 ## Success Criteria
 
-- **SC-001**: 100% of production files in `src/` appear in [`code-inventory.md`](code-inventory.md) with requirement IDs (211/211 mapped, audited 2026-11-01 on v1.17.0; enforced by `make check-spec-inventory` in `make release-check`).
+- **SC-001**: 100% of production files in `src/` appear in [`code-inventory.md`](code-inventory.md) with requirement IDs (357/357 mapped, audited 2026-12-30 on v1.48.0; enforced by `make check-spec-inventory` in `make release-check`).
 - **SC-002**: Configuration keys in `docs/CONFIGURATION.md` match `Configuration.php`.
 - **SC-003**: `composer qa` / `make release-check` pass in CI (PHPUnit, PHPStan, Vitest where applicable).
 - **SC-004**: No Packagist-visible behavior change without spec, inventory, and test updates.

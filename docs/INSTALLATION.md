@@ -7,6 +7,7 @@
 - [Composer](#composer)
 - [Symfony Flex recipe](#symfony-flex-recipe)
 - [Manual setup](#manual-setup)
+  - [Reference DDL of the 1.18 columns](#reference-ddl-of-the-118-columns)
 - [Twig Extra Bundle (REQ-TWIG-004)](#twig-extra-bundle-req-twig-004)
 
 ## Composer

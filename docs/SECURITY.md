@@ -13,6 +13,9 @@
 - [Dependencies and updates](#dependencies-and-updates)
 - [Release security checklist (12.4.1)](#release-security-checklist-1241)
 - [AI security audit](#ai-security-audit)
+  - [Findings (2026-10-27, all fixed in PR #121)](#findings-2026-10-27-all-fixed-in-pr-121)
+  - [Findings (2026-10-27, 1.12.x delta `af6692d`, fixed on branch `sec-quota`)](#findings-2026-10-27-112x-delta-af6692d-fixed-on-branch-sec-quota)
+  - [Findings (2026-11-06, 1.21.0 host hooks, Appendix GU, fixed on PR #149, re-verified at `80747e4`)](#findings-2026-11-06-1210-host-hooks-appendix-gu-fixed-on-pr-149-re-verified-at-80747e4)
 
 ## Supported Versions
 

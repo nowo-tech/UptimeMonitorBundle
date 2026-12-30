@@ -3,6 +3,7 @@
 ## Table of contents
 
 - [Recommended: Symfony Scheduler (default)](#recommended-symfony-scheduler-default)
+- [Several pods (1.45)](#several-pods-145)
 - [Alternative: system cron](#alternative-system-cron)
 - [Alternative: Messenger async](#alternative-messenger-async)
 - [Alternative: dedicated daemon](#alternative-dedicated-daemon)
