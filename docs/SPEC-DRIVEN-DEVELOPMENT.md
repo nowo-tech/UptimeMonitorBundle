@@ -4,7 +4,7 @@ In this repository, **spec-driven development** has three layers that stay in sy
 
 1. **GitHub Spec Kit baseline** — [`specs/001-baseline/`](../specs/001-baseline/) ([`spec.md`](../specs/001-baseline/spec.md), [`code-inventory.md`](../specs/001-baseline/code-inventory.md)), initialized with [GitHub Spec Kit](https://github.com/github/spec-kit) (`.specify/`, **Cursor Agent** skills in `.cursor/skills/speckit-*`). The inventory maps **100%** of production code in `src/`. **How to install, initialize, and use Spec Kit:** [`SPEC-KIT.md`](SPEC-KIT.md).
 2. **Product behavior** — synthetic uptime monitoring (see [USAGE.md](USAGE.md), [CONFIGURATION.md](CONFIGURATION.md), [INSTALLATION.md](INSTALLATION.md)). **PHPUnit** and **PHPStan** enforce contracts in CI where applicable.
-3. **Traceability anchors** — stable **`REQ-*`** identifiers in Makefiles and demos aligned with [BUNDLES_FULL_SPECS_CHECKLIST.md](../BUNDLES_FULL_SPECS_CHECKLIST.md).
+3. **Traceability anchors** — stable **`REQ-*`** identifiers in Makefiles and demos aligned with BUNDLES_FULL_SPECS_CHECKLIST.md.
 
 There is no separate executable spec language (for example Gherkin); Spec Kit specs, tests, and static analysis are the mechanical proof alongside this document.
 

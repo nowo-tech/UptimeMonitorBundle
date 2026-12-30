@@ -23,7 +23,7 @@ bundle every interval. The bundle judges the numbers against the monitor's thres
    **once**.
 3. Install the agent on the server ([below](#set-up-a-server)); each run sends one push.
 4. On each interval the scheduler judges the last push (`PushCheckRunner`). It stores the result with the metrics,
-   and the usual events, incidents and notifications follow. Hosts listening to status events, such as Beacon issues,
+   and the usual events, incidents and notifications follow. Hosts listening to status events, such as the host application issues,
    need no change.
 
 One installation serves every tenant: there is **one ingest route**, and the key names the monitor. A tenant can have
@@ -240,7 +240,7 @@ The file (schema `src/Resources/schema/apply-monitors.v1.json`; placeholders onl
 ```
 
 - **Tenants** are keyed by a lowercase UUID (a tenant slug; a host that uses project UUIDs as slugs, like
-  symfony-beacon, puts the project UUID here). The tenant must exist: it is never created. `--tenant=<uuid>` applies
+  The host application, puts the project UUID here). The tenant must exist: it is never created. `--tenant=<uuid>` applies
   (and prunes) only that block.
 - **Entries** are matched by `key` (unique in the whole file). Optional fields: `project`, `description`,
   `grace_seconds` (null = one interval), `retries`, `resend_notification_after_down`, `paused` (absent = left as it is,

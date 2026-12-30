@@ -1,6 +1,6 @@
 # High load
 
-Since 1.29.0 (Beacon spec 239) the bundle is built for many concurrent requests and several scheduler consumers on
+Since 1.29.0 (host application spec 239) the bundle is built for many concurrent requests and several scheduler consumers on
 long-running workers: FrankenPHP worker mode with the kernel **not** reset between requests, RoadRunner, Messenger
 consumers. The write-path table, the conflict codes and the residual risks are in [CONCURRENCY.md](CONCURRENCY.md)
 (REQ-RUNTIME-003).
