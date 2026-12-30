@@ -22,6 +22,7 @@ nowo_uptime_monitor:
         min_latency_ms: 0   # floor for stored latency (ms); use e.g. 1 for localhost
         block_private_urls: true   # SSRF guard for HTTP/TCP/SSL/ping/DNS monitors; false to monitor private networks.
                                    # As %env(bool:NAME)%: off only for 0, false, no or off; empty or unknown text keeps it on
+                                   # (a variable needs nowo_ui_kit.css_framework set, see "Environment variables")
         max_timeout_seconds: 60    # cap of every per-monitor timeout (HTTP/TCP/SSL; ping ≤ 30 s)
         max_body_bytes: 1048576    # HTTP body read only for a keyword, at most this many bytes
         max_redirects: 20          # cap of the per-monitor redirect limit
@@ -144,6 +145,14 @@ nowo_uptime_monitor:
 Deprecated since **1.11** (REQ-UI-003 vocabulary, removed in 2.0): `templates.layout` / `templates.layout_template`,
 `ui.*`, `dashboard.enabled`, `dashboard.path`, `security.dashboard_roles` / `manage_roles` / `settings_roles` — see
 [UPGRADING](UPGRADING.md#configuration-req-ui-003-vocabulary).
+
+### Environment variables
+
+The environment variables named in `UptimeMonitorSettings` (for example `UPTIME_BLOCK_PRIVATE_URLS` for
+`checks.block_private_urls`) work as `%env(bool:UPTIME_BLOCK_PRIVATE_URLS)%`, but the application must set
+`nowo_ui_kit.css_framework`. Without it, this bundle reads its own configuration early to choose the CSS framework, and Symfony stops
+the build with `A dynamic value is not compatible with ...`. `security.allow_unauthenticated` and `shares.enabled` always take a
+literal.
 
 ### Runtime settings (1.43, REQ-RUNTIME-004)
 
