@@ -309,6 +309,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+### Fixed
+
+- **`security.allow_unauthenticated` takes a literal value.** It is read while the container is built, so the value of an
+  environment variable (`%env(bool:NAME)%`) was not taken into account. The build now stops with a message that names the
+  option. A literal, or a `%parameter%` that holds a literal, works as before. See [UPGRADING](UPGRADING.md#unreleased).
+- **`checks.block_private_urls` given as an environment variable** is off only when the variable says so: `0`, `false`, `no` or
+  `off`. Empty text and any other text (`flase`) keep it on. Before, both turned it off.
+
 ## [1.48.0] - 2026-12-29
 
 ### Fixed (1.48.0, Unreleased)

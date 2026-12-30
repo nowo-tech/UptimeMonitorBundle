@@ -1,0 +1,6 @@
+parameters:
+    app.open: '%env(bool:NOWO_TEST_SWITCH)%'
+
+nowo_uptime_monitor:
+    security:
+        allow_unauthenticated: '%app.open%'
