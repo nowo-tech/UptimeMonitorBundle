@@ -240,7 +240,7 @@ The file (schema `src/Resources/schema/apply-monitors.v1.json`; placeholders onl
 ```
 
 - **Tenants** are keyed by a lowercase UUID (a tenant slug; a host that uses project UUIDs as slugs, like
-  The host application, puts the project UUID here). The tenant must exist: it is never created. `--tenant=<uuid>` applies
+  the host application, puts the project UUID here). The tenant must exist: it is never created. `--tenant=<uuid>` applies
   (and prunes) only that block.
 - **Entries** are matched by `key` (unique in the whole file). Optional fields: `project`, `description`,
   `grace_seconds` (null = one interval), `retries`, `resend_notification_after_down`, `paused` (absent = left as it is,
