@@ -163,6 +163,28 @@ composer update nowo-tech/uptime-monitor-bundle
 
 ## Unreleased
 
+From **1.48.0**. No database schema change. Nothing to do when the options below are unset, literals or a `%parameter%` that
+holds a literal.
+
+**`security.allow_unauthenticated` as an environment variable** (`%env(bool:NAME)%`), directly or through a parameter: the
+build now stops with `"nowo_uptime_monitor.security.allow_unauthenticated" must be a literal true or false`. The option counted as
+`true` whatever the variable said: the pages did not ask your roles. A `security.access_checker` of your own was used as
+configured.
+Remove the option, or write the value in the environment that needs it:
+
+```yaml
+when@dev:
+    nowo_uptime_monitor:
+        security:
+            allow_unauthenticated: true # local demos only
+```
+
+**Users without the right role get 403 from the monitor pages from now on. Check the monitors for changes you do not know.** Clear and warm up the cache of each environment before you deploy.
+
+**`checks.block_private_urls` as an environment variable**: only `0`, `false`, `no` and `off` (any case) turn it off. Empty text and
+text that is not a boolean now keep it on, and so does `%env(bool:default::NAME)%` when the variable is not defined. If your
+monitors of a private network start to fail with a blocked address, write `false` in the variable.
+
 ## To 1.48.0
 
 From **1.47.0**: `composer update nowo-tech/uptime-monitor-bundle`. No configuration change, no BC break. Two indexes

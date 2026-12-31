@@ -1,0 +1,10 @@
+parameters:
+    app.open: false
+
+nowo_uptime_monitor:
+    security:
+        allow_unauthenticated: '%app.open%'
+
+when@on:
+    parameters:
+        app.open: true

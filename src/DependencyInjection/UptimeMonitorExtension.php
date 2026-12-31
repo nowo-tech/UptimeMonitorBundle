@@ -68,6 +68,7 @@ use function is_bool;
 use function is_string;
 use function ltrim;
 use function rtrim;
+use function sprintf;
 
 /**
  * Loads bundle configuration and registers services.
@@ -252,10 +253,11 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
         $loader->load('services.yaml');
 
         $config = $this->resolveCanonicalKeys($this->processConfiguration(new Configuration(), $configs));
+        self::assertLiteralBoolean('security.allow_unauthenticated', $config['security']['allow_unauthenticated']);
 
         if (
             $config['dashboard']['enabled']
-            && !$config['security']['allow_unauthenticated']
+            && $config['security']['allow_unauthenticated'] !== true
             && !$this->isSecurityBundleAvailable($container)
         ) {
             throw new LogicException('NowoUptimeMonitorBundle dashboard UI requires symfony/security-bundle when security.allow_unauthenticated is false.');
@@ -282,7 +284,7 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
             $container->getDefinition(HttpCheckRunner::class)->setArgument('$httpClient', new Reference(ltrim($checksClient, '@')));
         }
         $container->setParameter(Configuration::ALIAS . '.checks', $config['checks']);
-        $container->setParameter(Configuration::ALIAS . '.checks.block_private_urls', $config['checks']['block_private_urls']);
+        $container->setParameter(Configuration::ALIAS . '.checks.block_private_urls', OnUnlessFalseEnvVarProcessor::protect($container, $config['checks']['block_private_urls']));
         foreach (['max_timeout_seconds', 'max_body_bytes', 'max_redirects', 'max_scan_seconds'] as $limit) {
             $container->setParameter(Configuration::ALIAS . '.checks.' . $limit, $config['checks'][$limit]);
         }
@@ -641,6 +643,17 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
     }
 
     /**
+     * Options that decide what the container holds: an environment variable is a placeholder string here, so its value is
+     * not known.
+     */
+    private static function assertLiteralBoolean(string $path, mixed $value): void
+    {
+        if (!is_bool($value)) {
+            throw new InvalidConfigurationException(sprintf('"%s.%s" must be a literal true or false (or a %%parameter%% that holds one): it is read while the container is built, so an environment variable such as "%%env(bool:NAME)%%" cannot change it. To set it per environment, use when@<env> or config/packages/<env>/.', Configuration::ALIAS, $path));
+        }
+    }
+
+    /**
      * Registers the access checker. The built-in role checker denies an area when access_roles and the area roles are
      * both empty, so a web UI whose every role list is empty would refuse everyone: that configuration fails here.
      *
@@ -651,7 +664,7 @@ final class UptimeMonitorExtension extends Extension implements PrependExtension
         $accessCheckerId = $security['access_checker'] ?? null;
         if (!is_string($accessCheckerId) || $accessCheckerId === '') {
             $accessCheckerId = 'nowo_uptime_monitor.access_checker.default';
-            if ($security['allow_unauthenticated']) {
+            if ($security['allow_unauthenticated'] === true) {
                 $container->setDefinition(
                     $accessCheckerId,
                     (new Definition(AllowAllUptimeMonitorAccessChecker::class))->setPublic(false),
