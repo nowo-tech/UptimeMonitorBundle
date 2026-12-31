@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Nowo\UptimeMonitorBundle\Tests\Integration\Switches;
 
+use Composer\InstalledVersions;
 use Doctrine\Bundle\DoctrineBundle\DoctrineBundle;
 use Nowo\FormKitBundle\NowoFormKitBundle;
 use Nowo\UiKitBundle\NowoUiKitBundle;
@@ -18,7 +19,10 @@ use Symfony\Component\HttpKernel\Kernel;
 use Symfony\Component\Routing\Loader\Configurator\RoutingConfigurator;
 use Twig\Extra\TwigExtraBundle\TwigExtraBundle;
 
+use function str_starts_with;
 use function sys_get_temp_dir;
+
+use const PHP_VERSION_ID;
 
 /**
  * Application kernel with debug off, configured by an array or by a YAML file with `when@<env>` blocks: every compiler
@@ -80,8 +84,11 @@ final class SwitchesKernel extends Kernel
             'form'                  => ['enabled' => true],
             'csrf_protection'       => ['enabled' => true],
             'php_errors'            => ['log' => true],
+            'property_info'         => ['with_constructor_extractor' => true],
         ]);
-        $container->extension('doctrine', ['dbal' => ['url' => 'sqlite:///:memory:'], 'orm' => []]);
+        // ORM 3 with symfony/var-exporter 8 needs native lazy objects, off by default in DoctrineBundle 2.
+        $native = PHP_VERSION_ID >= 80400 && str_starts_with((string) InstalledVersions::getVersion('doctrine/doctrine-bundle'), '2.');
+        $container->extension('doctrine', ['dbal' => ['url' => 'sqlite:///:memory:'], 'orm' => $native ? ['enable_native_lazy_objects' => true] : []]);
         $container->extension('nowo_ui_kit', ['css_framework' => 'bootstrap']);
         $container->extension('security', [
             'providers' => ['users' => ['memory' => null]],
