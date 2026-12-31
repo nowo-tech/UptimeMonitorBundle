@@ -48,6 +48,9 @@ final class OnUnlessFalseEnvVarProcessor implements EnvVarProcessorInterface
         return $value;
     }
 
+    /**
+     * Whether the protection is on: false only for `0`, `false`, `no` or `off`.
+     */
     public function getEnv(string $prefix, string $name, Closure $getEnv): bool
     {
         $value = $getEnv($name);
@@ -55,6 +58,11 @@ final class OnUnlessFalseEnvVarProcessor implements EnvVarProcessorInterface
         return is_string($value) ? !in_array(strtolower(trim($value)), ['0', 'false', 'no', 'off'], true) : $value !== false && $value !== 0;
     }
 
+    /**
+     * The prefix of this processor and the type it gives.
+     *
+     * @return array<string, string>
+     */
     public static function getProvidedTypes(): array
     {
         return [self::PREFIX => 'bool'];
